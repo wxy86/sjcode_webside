@@ -1,0 +1,374 @@
+# AGENT.md — AI 协作与开发规范
+
+> 本文件是本仓库的**权威开发指南**。任何 AI Agent 或开发者在修改本项目前，必须先读完本文件；修改代码后必须遵守第 6 节的 Git 提交要求。
+
+---
+
+## 1. 项目概览
+
+| | 官网前端 | 后台管理 |
+|---|---|---|
+| 目录 | `Front end/` | `back end/` |
+| 框架 | Next.js 15（App Router，静态导出） | Vue 3 + Vite 7 |
+| 语言 | TypeScript 5.2 | TypeScript 5.6 |
+| UI | Tailwind CSS 3 + Radix/shadcn + Framer Motion | Element Plus + Tailwind CSS 4 |
+| 状态 | React Context / localStorage | Pinia（含持久化插件） |
+| 包管理 | **npm**（`package-lock.json`） | **pnpm**（`pnpm-lock.yaml`） |
+| 启动 | `npm run dev` → `http://localhost:3000` | `pnpm dev` → `http://localhost:3006` |
+| 构建 | `npm run build` → `out/`（静态文件） | `pnpm build` → `dist/` |
+| 模板来源 | Modern Web Agency Portfolio | [Art Design Pro](https://github.com/Daymychen/art-design-pro) MIT |
+
+> ⚠️ **命名陷阱**：`back end/` 是**后台管理前端页面**，不是服务端接口。本项目**没有自建后端服务**，数据通过 Supabase JS 客户端直连读写；`back end` 的登录接口 `/api/auth/login` 走的是 Vite 代理到 Apifox Mock。
+
+### 运行环境
+
+- Node.js **≥ 20.19**
+- pnpm **≥ 8.8**（仅后台管理需要）
+- Git（远程走 **SSH**：`git@github.com:wxy86/sjcode_webside.git`）
+
+---
+
+## 2. 项目结构
+
+```
+wb/                                ← Git 仓库根（.git 在这里）
+│
+├── AGENT.md                       ← 本文件
+├── README.md                      ← 面向人的项目说明
+├── .gitignore                     ← 根级忽略规则
+│
+├── Front end/                     ← 🌐 官网前端（Next.js）
+│   ├── app/                       ← 路由（App Router，每个目录一个 page.tsx）
+│   │   ├── page.tsx               ← 首页 /
+│   │   ├── services/              ← 服务 /services
+│   │   ├── products/              ← 产品列表 /products
+│   │   │   └── [slug]/            ← 产品详情 /products/:slug
+│   │   ├── news/                  ← 新闻 /news
+│   │   ├── about/                 ← 关于 /about
+│   │   ├── contact/               ← 联系 /contact
+│   │   ├── help/                  ← 帮助 /help（需登录）
+│   │   ├── register/              ← 注册 /register
+│   │   ├── layout.tsx             ← 根布局（主题、Provider）
+│   │   └── globals.css            ← 全局样式 + Tailwind
+│   ├── components/
+│   │   ├── navbar.tsx / footer.tsx / hero-section.tsx / home-hero.tsx
+│   │   ├── mode-toggle.tsx / theme-provider.tsx
+│   │   ├── auth/                  ← auth-provider（登录态）、slider-captcha（滑块验证）
+│   │   ├── news/                  ← 新闻卡片组件
+│   │   └── ui/                    ← shadcn/ui 组件（button、dialog、table …）
+│   ├── lib/
+│   │   ├── supabase.ts            ← Supabase 客户端（读 NEXT_PUBLIC_* 环境变量）
+│   │   ├── news.ts                ← 新闻数据访问 + 类型定义
+│   │   ├── banners.ts             ← 轮播图数据访问
+│   │   ├── products.ts            ← ⚠️ 产品数据是【硬编码静态数组】，不查数据库
+│   │   └── utils.ts               ← cn() 等工具
+│   ├── hooks/use-toast.ts
+│   ├── public/images/             ← 静态图片
+│   ├── out/                       ← 构建产物（已 gitignore）
+│   ├── .env.local                 ← 本地环境变量（已 gitignore）
+│   └── next.config.js             ← output: 'export'（纯静态导出）
+│
+├── back end/                      ← 🛠 后台管理（Vue3，基于 Art Design Pro）
+│   └── src/
+│       ├── api/                   ← 数据访问层（news / banners / system-manage / auth）
+│       │   ├── news.ts            ← 新闻增删改查 + 图片上传
+│       │   ├── banners.ts         ← 轮播图增删改查 + 图片上传
+│       │   ├── auth.ts            ← 登录（走 /api/auth Mock，非 Supabase）
+│       │   └── system-manage.ts
+│       ├── views/                 ← 页面
+│       │   ├── dashboard/         ← 工作台（analysis / console / ecommerce）
+│       │   ├── news/              ← 新闻列表、发布
+│       │   ├── article/           ← 文章列表、详情、评论、发布
+│       │   ├── product/           ← 产品管理（content-edit.vue）
+│       │   ├── template/banners/  ← 轮播图管理
+│       │   ├── system/            ← 用户、角色、菜单、品牌
+│       │   ├── contact/           ← 留言
+│       │   ├── auth/              ← 登录、注册、忘记密码
+│       │   ├── examples/、template/、widgets/  ← 模板演示
+│       │   └── exception/         ← 403 / 404 / 500
+│       ├── components/
+│       │   ├── core/              ← 框架级组件（layouts、forms、charts、cards）
+│       │   └── business/          ← 业务组件（comment-widget）
+│       ├── store/modules/         ← Pinia：user / menu / setting / table / worktab
+│       ├── router/                ← 路由注册、守卫、权限校验（core/ + guards/）
+│       ├── api/ + utils/http/     ← axios 封装（拦截器、错误处理、状态码）
+│       ├── utils/supabase.ts      ← Supabase 客户端（读 VITE_SUPABASE_* 环境变量）
+│       ├── directives/ hooks/ locales/ plugins/ types/ enums/
+│       └── assets/styles/         ← SCSS（主题、暗色、Element Plus 覆盖）
+│
+├── .vscode/                       ← 编辑器配置（mcp.json 未提交）
+├── back end/.env*                 ← 环境变量（.env 未提交）
+└── back end/.husky/               ← ⚠️ 提交钩子（当前未生效，见 6.4）
+```
+
+---
+
+## 3. 环境变量
+
+**`.env` 系列文件全部被 gitignore，换机器必须重新创建。**
+
+### `Front end/.env.local`
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<publishable-key>
+```
+
+### `back end/.env`（通用）
+```env
+VITE_VERSION = 3.0.2
+VITE_PORT = 3006
+VITE_BASE_URL = /
+VITE_ACCESS_MODE = frontend
+VITE_OPEN_ROUTE_INFO = false
+VITE_LOCK_ENCRYPT_KEY = <自定义密钥，勿提交>
+VITE_SUPABASE_URL=https://<project-ref>.supabase.co
+VITE_SUPABASE_ANON_KEY=<publishable-key>
+```
+
+### `back end/.env.development`
+```env
+VITE_BASE_URL = /
+VITE_API_PROXY_URL = <开发环境接口地址>   # Vite /api 代理目标
+```
+
+### `back end/.env.production`
+```env
+VITE_BASE_URL = /
+VITE_API_URL = <生产环境接口前缀>
+VITE_DROP_CONSOLE = true
+```
+
+> 🔒 `anon` / `publishable` key 设计上就是随前端公开的，可以提交到代码里读取；但 **`VITE_LOCK_ENCRYPT_KEY` 是真密钥，绝不能进仓库**。
+
+---
+
+## 4. 数据库（Supabase）
+
+### 4.1 连接信息
+
+| 项 | 值 |
+|---|---|
+| 平台 | Supabase（PostgreSQL 15+） |
+| Project Ref | `akfnncntacazfdaegsig` |
+| URL | `https://akfnncntacazfdaegsig.supabase.co` |
+| 认证 | `anon` / `publishable` key（前端公开密钥，无服务端密钥参与） |
+| MCP | `.vscode/mcp.json` 已配置 supabase MCP（未提交到仓库） |
+| 业务表所在 schema | `public` |
+
+> 本项目**没有使用 Supabase Auth 做登录**。`auth.users` 表是平台自带的，代码未调用。前台登录是 localStorage 演示账号（`demo / 123456`），后台登录走 Apifox Mock 接口。
+
+### 4.2 业务表
+
+#### `public.news` — 新闻（3 行）
+
+| 列 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `id` | uuid **PK** | `gen_random_uuid()` | 主键 |
+| `slug` | text **UNIQUE** | — | URL 友好标识，`/news/:slug` |
+| `title` | text | — | 标题 |
+| `summary` | text | `''` | 摘要 |
+| `image_url` | text | `''` | 封面图（Storage 公开 URL 或外链） |
+| `published_at` | date | `CURRENT_DATE` | 发布日期（排序依据） |
+| `sections` | jsonb | `'[]'` | 正文结构 `[{ heading?, paragraphs: string[] }]` |
+| `content_html` | text | `''` | 富文本正文（wangEditor 产出） |
+| `is_published` | boolean | `true` | 是否发布 |
+| `created_at` | timestamptz | `now()` | 创建时间 |
+| `updated_at` | timestamptz | `now()` | 更新时间 |
+
+#### `public.banners` — 首页轮播图（4 行）
+
+| 列 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `id` | uuid **PK** | `gen_random_uuid()` | 主键 |
+| `title` | text | — | 主标题 |
+| `subtitle` | text | `''` | 副标题 |
+| `image_url` | text | `''` | 图片地址 |
+| `link_url` | text | `'/products'` | 点击跳转链接 |
+| `sort_order` | integer | `0` | 排序（升序展示） |
+| `is_enabled` | boolean | `true` | 是否启用 |
+| `created_at` | timestamptz | `now()` | 创建时间 |
+| `updated_at` | timestamptz | `now()` | 更新时间 |
+
+### 4.3 行级安全（RLS）
+
+两张表 **RLS 均已开启**，策略如下：
+
+| 表 | 策略名 | 操作 | 条件 | 适用角色 |
+|---|---|---|---|---|
+| news | `news_public_read` | SELECT | `is_published = true` | public |
+| news | `news_admin_insert` | INSERT | `true` | public |
+| news | `news_admin_update` | UPDATE | `true` | public |
+| news | `news_admin_delete` | DELETE | `true` | public |
+| banners | `banners_public_read` | SELECT | `is_enabled = true` | public |
+| banners | `banners_admin_insert` | INSERT | `true` | public |
+| banners | `banners_admin_update` | UPDATE | `true` | public |
+| banners | `banners_admin_delete` | DELETE | `true` | public |
+
+> 🚨 **已知安全风险（待修复）**：`*_admin_*` 策略的条件是字面量 `true`，且角色为 `public`，意味着**任何拿到 anon key 的匿名访客都可以增删改 `news` 和 `banners`**。
+> 修复方向：给这些策略加上角色限制（例如限定为 `authenticated`），或改用 `auth.uid() IS NOT NULL` / 自定义 admin 判定函数；同时后台管理应接入 Supabase Auth 而非 Mock 登录。
+> **在修复前，不要往这两张表写入任何敏感数据，也不要把 anon key 当作访问控制手段。**
+
+### 4.4 存储（Storage）
+
+| Bucket | 公开 | 用途 | 上传代码 |
+|---|---|---|---|
+| `news-images` | ✅ public | 新闻封面 | `back end/src/api/news.ts` → `uploadNewsImage()` |
+| `banner-images` | ✅ public | 轮播图 | `back end/src/api/banners.ts` → `uploadBannerImage()` |
+
+对象路径规则：`news/<timestamp>-<random>.<ext>`、`banners/<timestamp>-<random>.<ext>`。
+每个 bucket 在 `storage.objects` 上各有 4 条策略（read/insert/update/delete），**均授予 `public` 角色** → 同样存在匿名可传可删的风险。
+
+### 4.5 数据流对照
+
+| 数据 | 读 | 写 | 备注 |
+|---|---|---|---|
+| 新闻 | `Front end/lib/news.ts`（只取 `is_published = true`） | `back end/src/api/news.ts` | 列表按 `published_at` desc → `created_at` desc |
+| 轮播图 | `Front end/lib/banners.ts`（只取 `is_enabled = true`，字段白名单） | `back end/src/api/banners.ts` | 按 `sort_order` 排序 |
+| 产品 | `Front end/lib/products.ts`（**静态数组，10 条**） | 改代码而非改数据库 | 有 `getProduct(slug)` |
+| 用户/登录 | localStorage（前台）+ Mock API（后台） | — | 无数据库表 |
+
+### 4.6 修改数据库时的规则
+
+1. **改表结构前先备份**，并确认对前端 `lib/*.ts` 和后台 `src/api/*.ts` 的影响。
+2. 新增/修改列后，**必须同步更新本文件 4.2 表结构**。
+3. 新增表后，**必须同步更新 4.5 数据流对照表**。
+4. 任何 RLS 策略变更都要写进 4.3。
+5. 迁移 SQL 用 Supabase 的 `apply_migration` 或 `migrations/` 目录管理，禁止直接在生产库手改不留记录。
+6. 以上改动完成后，**连同代码一起做一次 git 提交**（见第 6 节）。
+
+---
+
+## 5. 代码约定
+
+- **TypeScript 优先**，公共数据结构必须导出 interface（参考 `NewsRow`、`NewsPayload`、`Product`）。
+- **前端命名**：组件 PascalCase（`navbar.tsx` 实际为小写文件名，保持与现有风格一致）；后台 Vue 组件目录 `xxx/index.vue`。
+- **路径别名**（仅 `back end`）：`@` → `src`、`@views`、`@api`、`@utils`、`@stores`、`@styles`。
+- **样式**：官网用 Tailwind 原子类；后台 SCSS 统一放在 `assets/styles/`，主题变量勿内联硬编码。
+- **API 层**：所有 Supabase 调用收敛在 `src/api/*.ts` / `lib/*.ts`，**组件里不允许直接 `supabase.from(...)`**。
+- **类型安全**：后台 `pnpm build` 会跑 `vue-tsc --noEmit`，类型错误会导致构建失败。
+- **文案**：界面文案用中文，提交信息也用中文。
+- **不要**把 `node_modules/`、`.next/`、`out/`、`dist/`、`.env*`、私钥（`~/.ssh/id_*`）加入版本控制。
+
+---
+
+## 6. 🚨 Git 提交要求（强制）
+
+### 6.1 核心规则
+
+> **每一次代码修改，都必须做一次 git 提交。没有例外。**
+
+- 改完就提交，**不要攒着**。一个功能、一个 bug 修复、一次重构、一次文档更新 = 一次提交。
+- **提交是原子的**：一次提交只做一件事，改动应能独立说明、独立回滚。
+- 提交前必须自查：
+  ```powershell
+  git status          # 确认改动清单符合预期，没有多余文件
+  git diff            # 确认没有误删、没有把密钥/构建产物加进来
+  ```
+- 提交后必须确认：
+  ```powershell
+  git status -sb      # 应显示 ## main...origin/main，无待提交内容
+  git log --oneline -3
+  ```
+- **每个工作单元结束时必须 `git push`**，保证 GitHub 上有最新备份。
+- 若某次改动**不应该**提交（写错了、方向不对），用 `git restore`/`git reset` 撤销，**绝不留着一堆未提交的脏改动结束工作**。
+
+### 6.2 提交信息格式
+
+采用 Conventional Commits（后台仓库已配 commitlint + cz-git）：
+
+```
+<type>(<scope>): <中文描述>
+```
+
+| type | 用途 |
+|---|---|
+| `feat` | 新功能 |
+| `fix` | 修复 bug |
+| `docs` | 仅文档（README / AGENT.md） |
+| `style` | 格式、样式，不影响逻辑 |
+| `refactor` | 重构（非新功能、非修复） |
+| `perf` | 性能优化 |
+| `chore` | 构建、依赖、配置、杂项 |
+| `test` | 测试 |
+
+scope 可选：`front`、`back`、`db`、`docs`、`root`。
+
+示例：
+```
+feat(front): 新闻详情页增加上一篇/下一篇导航
+fix(back): 修复轮播图排序未按 sort_order 生效的问题
+docs(db): 补充 banners 表列说明与 RLS 策略
+chore(root): 更新 .gitignore 忽略 tsbuildinfo
+```
+
+### 6.3 标准操作流程
+
+```powershell
+# 1. 改代码 ……
+
+# 2. 自检
+git status
+git diff
+
+# 3. 提交（按改动范围 add，避免一次性 add -A 带入无关文件）
+git add "Front end/app/news/page.tsx"
+git commit -m "feat(front): 新闻详情页增加上一篇/下一篇导航"
+
+# 4. 推送
+git push
+
+# 5. 确认干净
+git status -sb        # 无未跟踪/未暂存文件
+```
+
+小技巧：只改了一个子目录时，用 `git add "Front end"` 或 `git add -p` 精确暂存。
+
+### 6.4 已知限制
+
+- **husky 钩子当前未生效**：`back end/.husky/` 里有 `pre-commit`（lint-staged）和 `commit-msg`（commitlint），但 Git 仓库根在上一级 `wb/`，`core.hooksPath` 未设置，所以**提交时不会自动跑 lint**。
+  → 因此**提交前请手动执行**：
+  ```powershell
+  cd "back end"
+  pnpm lint            # ESLint
+  pnpm lint:stylelint  # 样式
+  ```
+  如需启用钩子，在仓库根执行：`git config core.hooksPath "back end/.husky"`（注意会让所有提交都走后台的钩子，需自行评估）。
+
+### 6.5 分支
+
+- 当前只用 `main`，直接提交推送。
+- 若做较大改动，先开分支：`git checkout -b feat/xxx`，完成后合回 `main` 再删分支。
+
+---
+
+## 7. 修改后的自检清单
+
+- [ ] 代码能通过 lint：`pnpm lint` / `npm run lint`
+- [ ] 后台类型检查通过：`pnpm build`（含 `vue-tsc --noEmit`）
+- [ ] 官网构建通过：`npm run build`（`output: 'export'`，有客户端-only 代码会失败）
+- [ ] 没有把 `.env`、密钥、`node_modules`、构建产物加进暂存区
+- [ ] **改了数据库 → 已更新本文件第 4 节**
+- [ ] **已执行 `git commit`（且信息符合 6.2 规范）**
+- [ ] **已执行 `git push`，`git status -sb` 显示与 origin 同步**
+
+---
+
+## 8. 常用命令速查
+
+```powershell
+# 官网前端
+cd "Front end"; npm install; npm run dev      # localhost:3000
+npm run build                                  # → out/
+
+# 后台管理
+cd "back end"; pnpm install; pnpm dev          # localhost:3006
+pnpm build                                     # → dist/
+pnpm clean:dev                                 # 清理模板演示数据
+pnpm commit                                    # 交互式规范提交
+
+# Git
+git status -sb
+git add -A && git commit -m "type(scope): 描述" && git push
+git log --oneline -10
+git diff HEAD~1                                # 看上一次改了什么
+```
