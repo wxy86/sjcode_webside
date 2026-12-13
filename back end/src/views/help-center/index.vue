@@ -1,30 +1,36 @@
-<!-- 帮助管理页面 -->
+<!-- 帮助文档管理页面 -->
 <template>
   <div class="help-page art-full-height">
-    <ElCard v-if="!contentEditing" class="art-table-card">
+    <ElCard class="art-table-card" shadow="never">
       <!-- 页面标题与查询区 -->
       <div class="help-page-header">
-        <h2 class="help-page-title">帮助文档管理</h2>
-        <p class="help-page-desc">
-          维护各产品对应的 Markdown 帮助文档，上传后自动解析为前端可用的 HTML 结构。
-        </p>
-        <div class="help-search-row">
-          <span class="help-search-label">产品名称</span>
-          <ElInput
-            v-model="searchInput"
-            placeholder="请输入产品名称关键字"
-            clearable
-            class="help-search-input"
-            @keyup.enter="handleQuery"
-            @clear="handleQuery"
-          />
-          <ElButton type="primary" @click="handleQuery">查询</ElButton>
-          <ElButton @click="handleReset">重置</ElButton>
-          <ElButton type="success" class="add-btn" @click="handleAdd">
-            <ArtSvgIcon icon="ri:add-line" class="mr-1" />
-            新增帮助
-          </ElButton>
+        <div class="help-header-main">
+          <h2 class="help-page-title">帮助文档管理</h2>
+          <p class="help-page-desc">
+            上传 PDF 文档后自动解析为 HTML，保存后展示在前台帮助中心；支持预览、编辑与上下架。
+          </p>
         </div>
+        <ElButton type="primary" class="add-btn" @click="handleAdd" v-ripple>
+          <ArtSvgIcon icon="ri:add-line" class="mr-1" />
+          新增帮助
+        </ElButton>
+      </div>
+
+      <div class="help-search-row">
+        <ElInput
+          v-model="searchInput"
+          placeholder="搜索产品名称、文档标题或摘要"
+          clearable
+          class="help-search-input"
+          @keyup.enter="handleQuery"
+          @clear="handleQuery"
+        />
+        <ElButton type="primary" @click="handleQuery">
+          <ArtSvgIcon icon="ri:search-line" class="mr-1" />查询
+        </ElButton>
+        <ElButton @click="handleReset">
+          <ArtSvgIcon icon="ri:refresh-line" class="mr-1" />重置
+        </ElButton>
       </div>
 
       <ArtTable
@@ -37,264 +43,320 @@
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
       >
-        <!-- 帮助摘要列 -->
-        <template #summary="{ row }">
-          <div class="summary-cell">
-            <ArtSvgIcon icon="ri:file-text-line" class="summary-icon" />
-            <span class="summary-text">{{ row.summary }}</span>
+        <!-- 产品名称 -->
+        <template #product="{ row }">
+          <div class="product-cell">
+            <span class="product-name">{{ row.product_name }}</span>
+            <span class="product-slug">{{ row.product_slug }}</span>
           </div>
         </template>
 
-        <!-- 文档上传进度列 -->
-        <template #progress="{ row }">
-          <div class="progress-cell">
-            <ElProgress
-              :percentage="row.uploadProgress"
-              :status="progressStatus(row)"
-              :stroke-width="14"
-              :text-inside="true"
+        <!-- PDF 附件 -->
+        <template #file="{ row }">
+          <a
+            v-if="row.file_url"
+            :href="row.file_url"
+            target="_blank"
+            rel="noopener"
+            class="file-link"
+            :title="row.file_name"
+          >
+            <ArtSvgIcon icon="ri:file-pdf-line" class="file-icon" />
+            <span class="file-name">{{ row.file_name || '查看 PDF' }}</span>
+          </a>
+          <span v-else class="text-g-700 text-xs">未上传</span>
+        </template>
+
+        <!-- 前台展示 -->
+        <template #status="{ row }">
+          <div class="status-cell">
+            <ElSwitch
+              :model-value="row.is_published !== false"
+              size="small"
+              @change="(val) => handleStatusChange(row, val)"
             />
-            <span class="progress-doc-count">
-              {{ row.docCount }} 个文档
+            <span class="status-text" :class="{ 'is-off': row.is_published === false }">
+              {{ row.is_published !== false ? '展示中' : '已下架' }}
             </span>
           </div>
         </template>
 
-        <!-- 操作列 -->
+        <!-- 更新时间 -->
+        <template #updatedAt="{ row }">
+          <span class="updated-at">{{ formatDate(row.updated_at || row.created_at) }}</span>
+        </template>
+
+        <!-- 操作 -->
         <template #operation="{ row }">
-          <ElDropdown trigger="hover" placement="bottom-end" @command="(cmd) => handleCommand(cmd, row)">
-            <ElButton class="more-btn" text>
-              <ArtSvgIcon icon="ri:more-2-line" />
-            </ElButton>
-            <template #dropdown>
-              <ElDropdownMenu>
-                <ElDropdownItem command="edit">
-                  <ArtSvgIcon icon="ri:edit-line" class="mr-1" />编辑
-                </ElDropdownItem>
-                <ElDropdownItem command="content">
-                  <ArtSvgIcon icon="ri:article-line" class="mr-1" />正文管理
-                </ElDropdownItem>
-                <ElDropdownItem command="delete" divided>
-                  <ArtSvgIcon icon="ri:delete-bin-line" class="mr-1" />删除
-                </ElDropdownItem>
-              </ElDropdownMenu>
-            </template>
-          </ElDropdown>
+          <div class="operation-cell">
+            <ElButton link type="primary" @click="handlePreview(row)">预览</ElButton>
+            <ElButton link type="primary" @click="handleEdit(row)">编辑</ElButton>
+            <ElButton link type="danger" @click="handleDelete(row)">删除</ElButton>
+          </div>
         </template>
       </ArtTable>
     </ElCard>
-
-    <!-- 正文编辑视图 -->
-    <div v-else class="content-edit-view">
-      <div class="content-edit-header">
-        <ElButton link class="back-btn" @click="closeContentEditor">
-          <ArtSvgIcon icon="ri:arrow-left-s-line" />
-          返回列表
-        </ElButton>
-        <span class="breadcrumb-sep">/</span>
-        <span class="current-title">正文编辑</span>
-        <div class="header-actions">
-          <ElButton type="primary" @click="handleSaveContent">保存正文</ElButton>
-        </div>
-      </div>
-
-      <!-- 帮助信息 -->
-      <ElCard class="info-card" shadow="never">
-        <div class="info-grid">
-          <div class="info-row">
-            <span class="info-label">产品名称：</span>
-            <span class="info-value">{{ currentHelp?.productName }}</span>
-          </div>
-          <div class="info-row">
-            <span class="info-label">帮助摘要：</span>
-            <span class="info-value">{{ currentHelp?.summary }}</span>
-          </div>
-          <div class="info-row">
-            <span class="info-label">关联文档：</span>
-            <span v-if="currentDoc" class="doc-link">
-              <ArtSvgIcon :icon="docIcon(currentDoc.type)" />
-              {{ currentDoc.name }} · {{ currentDoc.size }}
-            </span>
-            <span v-else class="info-value info-empty">暂无关联文档</span>
-          </div>
-          <div class="info-row">
-            <span class="info-label">最近更新：</span>
-            <span class="info-value">{{ contentUpdatedAt }}</span>
-          </div>
-        </div>
-      </ElCard>
-
-      <!-- 正文内容 -->
-      <ElCard class="editor-card" shadow="never">
-        <template #header>
-          <div class="editor-card-header">
-            <span>正文内容</span>
-            <span class="editor-hint">基于上传 .md 文件解析结果编辑，可视化富文本编辑器</span>
-          </div>
-        </template>
-        <ArtWangEditor
-          ref="editorRef"
-          v-model="contentHtml"
-          height="480px"
-          placeholder="在此编辑正文内容..."
-          :exclude-keys="[]"
-        />
-      </ElCard>
-    </div>
 
     <!-- 新增/编辑弹窗 -->
     <ElDialog
       v-model="dialogVisible"
       :title="dialogTitle"
-      width="720px"
+      width="920px"
+      top="5vh"
+      destroy-on-close
       @close="handleDialogClose"
     >
-      <ElForm ref="formRef" :model="formData" :rules="formRules" label-width="110px">
-        <ElFormItem label="产品名称" prop="productName">
-          <ElSelect
-            v-model="formData.productName"
-            placeholder="请选择产品"
-            filterable
-            clearable
-            style="width: 100%"
-          >
-            <ElOption
-              v-for="item in productOptions"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
+      <ElForm ref="formRef" :model="formData" :rules="formRules" label-width="96px">
+        <div class="form-grid">
+          <ElFormItem label="产品名称" prop="product_name">
+            <ElSelect
+              v-model="formData.product_name"
+              placeholder="请选择或输入产品名称"
+              filterable
+              allow-create
+              default-first-option
+              style="width: 100%"
+              @change="handleProductChange"
+            >
+              <ElOption
+                v-for="item in productOptions"
+                :key="item.slug"
+                :label="item.label"
+                :value="item.label"
+              />
+            </ElSelect>
+          </ElFormItem>
+          <ElFormItem label="排序值">
+            <ElInputNumber
+              v-model="formData.sort_order"
+              :min="0"
+              :max="999"
+              controls-position="right"
+              style="width: 100%"
             />
-          </ElSelect>
+          </ElFormItem>
+        </div>
+
+        <ElFormItem label="文档标题" prop="title">
+          <ElInput v-model="formData.title" placeholder="例如：教务系统快速上手指南" maxlength="80" show-word-limit />
         </ElFormItem>
+
         <ElFormItem label="帮助摘要" prop="summary">
           <ElInput
             v-model="formData.summary"
             type="textarea"
-            :rows="3"
-            placeholder="请输入帮助摘要"
+            :rows="2"
+            placeholder="用于前台帮助中心列表展示，上传 PDF 后可自动生成"
             maxlength="200"
             show-word-limit
           />
         </ElFormItem>
 
-        <!-- 文档上传 -->
-        <ElFormItem label="文档上传">
-          <div class="doc-upload-section">
+        <ElFormItem label="PDF 文档">
+          <div class="pdf-upload-area">
             <ElUpload
               :show-file-list="false"
-              :before-upload="handleDocBeforeUpload"
-              :http-request="handleDocUpload"
-              accept=".md"
+              :before-upload="handlePdfBeforeUpload"
+              :http-request="handlePdfUpload"
+              accept=".pdf,application/pdf"
               drag
-              class="doc-drag-uploader"
+              class="pdf-uploader"
+              :disabled="parsing"
             >
-              <div class="doc-drag-content">
-                <ArtSvgIcon icon="ri:upload-cloud-2-line" class="doc-drag-icon" />
-                <p class="doc-drag-title">将 .md 文件拖到此处，或<em>点击上传</em></p>
-                <p class="doc-drag-hint">仅支持 .md 文件，≤ 2MB，上传后自动解析为 HTML 预览</p>
+              <div class="pdf-drag-content">
+                <ArtSvgIcon icon="ri:upload-cloud-2-line" class="pdf-drag-icon" />
+                <p class="pdf-drag-title">
+                  将 PDF 拖到此处，或<em>点击上传</em>
+                </p>
+                <p class="pdf-drag-hint">
+                  仅支持 .pdf 文件，≤ {{ MAX_PDF_MB }}MB，上传后自动解析为 HTML
+                </p>
               </div>
             </ElUpload>
-          </div>
-        </ElFormItem>
 
-        <!-- 当前文档 -->
-        <ElFormItem v-if="currentDocItem" label="当前文档">
-          <div class="current-doc">
-            <ArtSvgIcon :icon="docIcon(currentDocItem.type)" class="current-doc-icon" />
-            <span class="current-doc-name">{{ currentDocItem.name }}</span>
-            <span class="current-doc-size">{{ currentDocItem.size }}</span>
-            <ElButton type="danger" link class="current-doc-remove" @click="removeCurrentDoc">
-              移除
-            </ElButton>
-          </div>
-        </ElFormItem>
-
-        <!-- 上传进度 -->
-        <ElFormItem v-if="currentDocItem || uploading" label="上传进度">
-          <div class="upload-progress-row">
-            <ElProgress
-              :percentage="uploadPercent"
-              :stroke-width="8"
-              :show-text="false"
-              :status="!uploading && uploadPercent === 100 ? 'success' : ''"
-              class="upload-progress-bar"
-            />
-            <span class="upload-progress-text" :class="{ 'is-done': !uploading && uploadPercent === 100 }">
-              <ArtSvgIcon
-                v-if="!uploading && uploadPercent === 100"
-                icon="ri:checkbox-circle-fill"
-              />
-              {{ uploading ? parseStage : '解析完成' }}
-            </span>
-          </div>
-        </ElFormItem>
-
-        <!-- Markdown 原文 -->
-        <ElFormItem v-if="markdownSource" label="Markdown 原文">
-          <div class="markdown-box">
-            <pre class="markdown-source">{{ markdownSource }}</pre>
-            <div class="markdown-note">
-              Markdown 原文由上传 .md 文件自动解析生成，需修改请在「编辑管理 → 正文编辑」中编辑富文本
+            <div v-if="formData.file_name" class="pdf-file-card">
+              <ArtSvgIcon icon="ri:file-pdf-line" class="pdf-file-icon" />
+              <div class="pdf-file-main">
+                <span class="pdf-file-name">{{ formData.file_name }}</span>
+                <span class="pdf-file-size">{{ formatFileSize(formData.file_size) }}</span>
+              </div>
+              <ElButton v-if="formData.file_url" link type="primary" @click="openFile(formData.file_url)">
+                查看
+              </ElButton>
+              <ElButton link type="danger" :disabled="parsing" @click="removePdf">移除</ElButton>
             </div>
+
+            <div v-if="parsing || showProgress" class="pdf-progress">
+              <ElProgress
+                :percentage="parsePercent"
+                :stroke-width="8"
+                :show-text="false"
+                :status="!parsing && parsePercent === 100 ? 'success' : ''"
+              />
+              <span class="pdf-progress-text" :class="{ 'is-done': !parsing && parsePercent === 100 }">
+                <ArtSvgIcon v-if="!parsing && parsePercent === 100" icon="ri:checkbox-circle-fill" />
+                {{ parseStage }}
+              </span>
+            </div>
+          </div>
+        </ElFormItem>
+
+        <ElFormItem label="前台展示">
+          <ElSwitch v-model="formData.is_published" active-text="展示" inactive-text="下架" />
+        </ElFormItem>
+
+        <ElFormItem v-if="formData.content_html" label="解析结果">
+          <div class="result-panel">
+            <div class="result-toolbar">
+              <div class="result-tabs">
+                <button
+                  type="button"
+                  class="result-tab"
+                  :class="{ active: previewMode === 'preview' }"
+                  @click="previewMode = 'preview'"
+                >
+                  预览
+                </button>
+                <button
+                  type="button"
+                  class="result-tab"
+                  :class="{ active: previewMode === 'source' }"
+                  @click="previewMode = 'source'"
+                >
+                  编辑 HTML
+                </button>
+              </div>
+              <span class="result-meta">
+                {{ htmlTextLength }} 字 · {{ countHeadings }} 个标题
+              </span>
+            </div>
+            <div v-if="previewMode === 'preview'" class="html-preview form-preview" v-html="formData.content_html"></div>
+            <ElInput
+              v-else
+              v-model="formData.content_html"
+              type="textarea"
+              :rows="14"
+              class="html-source-editor"
+              placeholder="解析后的 HTML 源码"
+            />
           </div>
         </ElFormItem>
       </ElForm>
 
       <template #footer>
         <ElButton @click="dialogVisible = false">取消</ElButton>
-        <ElButton type="primary" @click="handleSubmit">确定</ElButton>
+        <ElButton type="primary" :loading="saving" :disabled="parsing" @click="handleSubmit">
+          保存
+        </ElButton>
       </template>
+    </ElDialog>
+
+    <!-- 预览弹窗 -->
+    <ElDialog v-model="previewVisible" :title="previewTitle" width="880px" top="5vh" destroy-on-close>
+      <div class="preview-dialog-meta">
+        <span>{{ previewProduct }}</span>
+        <span v-if="previewUpdatedAt">更新于 {{ formatDate(previewUpdatedAt) }}</span>
+        <a v-if="previewFileUrl" :href="previewFileUrl" target="_blank" rel="noopener">下载原始 PDF</a>
+      </div>
+      <div class="html-preview preview-dialog-body" v-html="previewHtml"></div>
     </ElDialog>
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, computed, reactive } from 'vue'
+  import { ref, computed, reactive, onMounted } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import type { FormInstance } from 'element-plus'
+  import type { FormInstance, UploadRequestOptions } from 'element-plus'
   import type { ColumnOption } from '@/types'
-  import { useProductData } from '@/hooks/useProductData'
+  import { fetchProducts, type ProductRow } from '@/api/products'
+  import {
+    fetchHelpDocuments,
+    fetchHelpDocumentById,
+    createHelpDocument,
+    updateHelpDocument,
+    deleteHelpDocument,
+    deleteHelpPdfByPath,
+    deleteHelpPdfByUrl,
+    uploadHelpPdf,
+    type HelpDocumentRow
+  } from '@/api/help-documents'
+  import { parsePdfToHtml } from '@/utils/pdf-to-html'
 
   defineOptions({ name: 'HelpCenter' })
 
-  /** 产品列表（共享数据源） */
-  const { productOptions } = useProductData()
+  const MAX_PDF_MB = 30
 
-  /** 帮助数据 */
-  const allHelp = ref<any[]>(generateHelpData())
-  const searchKeyword = ref('')
-  const searchInput = ref('')
+  /** 产品列表（来自产品管理） */
+  const productList = ref<ProductRow[]>([])
+  const productOptions = computed(() =>
+    productList.value.map((p) => ({
+      label: p.title,
+      slug: p.slug || p.title
+    }))
+  )
+
+  /** 列表数据 */
+  const allDocs = ref<HelpDocumentRow[]>([])
   const loading = ref(false)
+  const keyword = ref('')
+  const searchInput = ref('')
 
-  const pagination = ref({
-    current: 1,
-    size: 10,
-    total: allHelp.value.length
+  const filteredDocs = computed(() => {
+    const kw = keyword.value.trim().toLowerCase()
+    if (!kw) return allDocs.value
+    return allDocs.value.filter((row) =>
+      [row.product_name, row.title, row.summary, row.file_name]
+        .filter(Boolean)
+        .some((text) => String(text).toLowerCase().includes(kw))
+    )
   })
 
-  /** 表格列 */
+  const pagination = ref({ current: 1, size: 10, total: 0 })
+
+  const tableData = computed(() => {
+    const { current, size } = pagination.value
+    const start = (current - 1) * size
+    return filteredDocs.value.slice(start, start + size)
+  })
+
   const columns: ColumnOption[] = [
-    { prop: 'productName', label: '产品名称', minWidth: 200 },
     {
-      prop: 'summary',
-      label: '帮助摘要',
-      minWidth: 300,
+      prop: 'product_name',
+      label: '产品名称',
+      minWidth: 170,
       useSlot: true,
-      slotName: 'summary',
+      slotName: 'product'
+    },
+    { prop: 'title', label: '文档标题', minWidth: 210, showOverflowTooltip: true },
+    { prop: 'summary', label: '帮助摘要', minWidth: 260, showOverflowTooltip: true },
+    {
+      prop: 'file_name',
+      label: 'PDF 附件',
+      minWidth: 180,
+      useSlot: true,
+      slotName: 'file',
       showOverflowTooltip: true
     },
     {
-      prop: 'progress',
-      label: '文档上传进度',
-      minWidth: 220,
+      prop: 'is_published',
+      label: '前台展示',
+      width: 120,
       align: 'center',
       useSlot: true,
-      slotName: 'progress'
+      slotName: 'status'
+    },
+    {
+      prop: 'updated_at',
+      label: '更新时间',
+      width: 170,
+      align: 'center',
+      useSlot: true,
+      slotName: 'updatedAt'
     },
     {
       prop: 'operation',
-      label: '编辑管理',
-      width: 100,
+      label: '管理',
+      width: 150,
       align: 'center',
       fixed: 'right',
       useSlot: true,
@@ -302,745 +364,589 @@
     }
   ]
 
-  /** 弹窗状态 */
+  /** 弹窗 */
   const dialogVisible = ref(false)
   const dialogTitle = ref('新增帮助文档')
   const isEdit = ref(false)
+  const editingId = ref('')
+  const saving = ref(false)
   const formRef = ref<FormInstance>()
 
-  /** 表单 */
   const formData = reactive({
-    id: 0,
-    productName: '',
+    product_name: '',
+    product_slug: '',
+    title: '',
     summary: '',
-    uploadProgress: 0,
-    docCount: 0,
-    docs: [] as DocItem[]
+    file_name: '',
+    file_size: 0,
+    file_url: '',
+    content_html: '',
+    sort_order: 0,
+    is_published: true
   })
 
-  interface DocItem {
-    name: string
-    type: string
-    size: string
-    status: string
-  }
-
   const formRules = {
-    productName: [{ required: true, message: '请选择产品名称', trigger: 'change' }],
+    product_name: [{ required: true, message: '请选择或输入产品名称', trigger: 'change' }],
+    title: [{ required: true, message: '请输入文档标题', trigger: 'blur' }],
     summary: [{ required: true, message: '请输入帮助摘要', trigger: 'blur' }]
   }
 
-  /** 上传/解析状态 */
-  const uploading = ref(false)
-  const parseProgress = ref(0)
+  /** 解析状态 */
+  const parsing = ref(false)
+  const showProgress = ref(false)
+  const parsePercent = ref(0)
   const parseStage = ref('')
-  const markdownSource = ref('')
+  const previewMode = ref<'preview' | 'source'>('preview')
 
-  /** 当前文档（取最后一份） */
-  const currentDocItem = computed(() => formData.docs[formData.docs.length - 1] || null)
+  /** 本次弹窗内新上传但尚未保存的 PDF 路径（取消时清理） */
+  const pendingPdfPaths = ref<string[]>([])
+  /** 编辑前的 PDF 地址（替换文件并保存后清理旧文件） */
+  const originalFileUrl = ref('')
 
-  /** 上传进度百分比 */
-  const uploadPercent = computed(() => {
-    if (uploading.value) return parseProgress.value
-    return formData.docs.length > 0 ? 100 : 0
-  })
+  /** 预览弹窗 */
+  const previewVisible = ref(false)
+  const previewTitle = ref('')
+  const previewProduct = ref('')
+  const previewHtml = ref('')
+  const previewFileUrl = ref('')
+  const previewUpdatedAt = ref('')
 
-  /** 生成 Markdown 原文示例 */
-  const buildSampleMarkdown = (productName: string) => {
-    const name = productName || '该产品'
-    return `# 如何登录${name}？
+  const htmlTextLength = computed(() => stripHtml(formData.content_html).length)
+  const countHeadings = computed(() => (formData.content_html.match(/<h[1-6][\s>]/gi) || []).length)
 
-- 打开登录页
-- 输入账号密码
-- 完成滑块验证
-
-> 如忘记密码，请联系管理员重置。`
+  /** 加载列表 */
+  const loadList = async () => {
+    loading.value = true
+    try {
+      allDocs.value = await fetchHelpDocuments()
+      pagination.value.total = filteredDocs.value.length
+    } catch (e: any) {
+      console.error(e)
+      ElMessage.error(e?.message || '加载帮助文档失败')
+    } finally {
+      loading.value = false
+    }
   }
 
-  /** 过滤 */
-  const filteredHelp = computed(() => {
-    if (!searchKeyword.value) return allHelp.value
-    return allHelp.value.filter((h) =>
-      h.productName.toLowerCase().includes(searchKeyword.value.toLowerCase())
-    )
-  })
-
-  const tableData = computed(() => {
-    const { current, size } = pagination.value
-    const start = (current - 1) * size
-    return filteredHelp.value.slice(start, start + size)
-  })
-
-  const handleSearch = () => {
-    pagination.value.current = 1
-    pagination.value.total = filteredHelp.value.length
+  /** 加载产品下拉 */
+  const loadProducts = async () => {
+    try {
+      productList.value = await fetchProducts()
+    } catch (e) {
+      console.error('加载产品列表失败:', e)
+    }
   }
-
-  /** 查询 */
-  const handleQuery = () => {
-    searchKeyword.value = searchInput.value.trim()
-    handleSearch()
-  }
-
-  /** 重置查询条件 */
-  const handleReset = () => {
-    searchInput.value = ''
-    searchKeyword.value = ''
-    handleSearch()
-  }
-  const handleSizeChange = (v: number) => { pagination.value.size = v; pagination.value.current = 1 }
-  const handleCurrentChange = (v: number) => { pagination.value.current = v }
 
   const refreshData = () => {
-    loading.value = true
-    setTimeout(() => {
-      allHelp.value = generateHelpData()
-      pagination.value.total = allHelp.value.length
-      pagination.value.current = 1
-      loading.value = false
-    }, 500)
+    loadProducts()
+    loadList()
   }
 
+  const handleQuery = () => {
+    keyword.value = searchInput.value.trim()
+    pagination.value.current = 1
+    pagination.value.total = filteredDocs.value.length
+  }
+
+  const handleReset = () => {
+    searchInput.value = ''
+    keyword.value = ''
+    pagination.value.current = 1
+    refreshData()
+  }
+
+  const handleSizeChange = (val: number) => {
+    pagination.value.size = val
+    pagination.value.current = 1
+  }
+
+  const handleCurrentChange = (val: number) => {
+    pagination.value.current = val
+  }
+
+  /** 重置表单 */
   const resetForm = () => {
-    formData.id = 0
-    formData.productName = ''
+    editingId.value = ''
+    formData.product_name = ''
+    formData.product_slug = ''
+    formData.title = ''
     formData.summary = ''
-    formData.uploadProgress = 0
-    formData.docCount = 0
-    formData.docs = []
+    formData.file_name = ''
+    formData.file_size = 0
+    formData.file_url = ''
+    formData.content_html = ''
+    formData.sort_order = 0
+    formData.is_published = true
+    parsing.value = false
+    showProgress.value = false
+    parsePercent.value = 0
+    parseStage.value = ''
+    previewMode.value = 'preview'
+    pendingPdfPaths.value = []
+    originalFileUrl.value = ''
   }
 
   const handleAdd = () => {
     isEdit.value = false
     dialogTitle.value = '新增帮助文档'
     resetForm()
-    markdownSource.value = ''
+    formData.sort_order =
+      allDocs.value.reduce((max, row) => Math.max(max, row.sort_order ?? 0), 0) + 1
     dialogVisible.value = true
   }
 
-  const handleEdit = (row: any) => {
-    isEdit.value = true
-    dialogTitle.value = '编辑帮助文档'
-    Object.assign(formData, row)
-    formData.docs = [...(row.docs || [])]
-    markdownSource.value = buildSampleMarkdown(row.productName)
-    dialogVisible.value = true
-  }
-
-  /** 下拉菜单命令 */
-  const handleCommand = (cmd: string, row: any) => {
-    switch (cmd) {
-      case 'edit':
-        handleEdit(row)
-        break
-      case 'content':
-        handleContentManage(row)
-        break
-      case 'delete':
-        handleDelete(row)
-        break
-    }
-  }
-
-  /** 正文编辑状态 */
-  const contentEditing = ref(false)
-  const currentHelp = ref<any>(null)
-  const contentHtml = ref('')
-  const contentUpdatedAt = ref('')
-  const editorRef = ref<any>(null)
-
-  const currentDoc = computed(() => currentHelp.value?.docs?.[0] || null)
-
-  /** 编辑器挂载后回填内容 */
-  const applyEditorContent = (html: string) => {
-    let tries = 0
-    const apply = () => {
-      if (editorRef.value?.setHtml) {
-        editorRef.value.setHtml(html || '')
+  const handleEdit = async (row: HelpDocumentRow) => {
+    try {
+      const detail = await fetchHelpDocumentById(row.id)
+      if (!detail) {
+        ElMessage.error('文档不存在或已被删除')
         return
       }
-      if (tries++ < 20) setTimeout(apply, 50)
+      isEdit.value = true
+      editingId.value = detail.id
+      dialogTitle.value = '编辑帮助文档'
+      resetForm()
+      editingId.value = detail.id
+      Object.assign(formData, {
+        product_name: detail.product_name,
+        product_slug: detail.product_slug,
+        title: detail.title,
+        summary: detail.summary,
+        file_name: detail.file_name,
+        file_size: detail.file_size,
+        file_url: detail.file_url,
+        content_html: detail.content_html,
+        sort_order: detail.sort_order ?? 0,
+        is_published: detail.is_published !== false
+      })
+      originalFileUrl.value = detail.file_url || ''
+      dialogVisible.value = true
+    } catch (e: any) {
+      console.error(e)
+      ElMessage.error(e?.message || '加载文档详情失败')
     }
-    apply()
   }
 
-  const formatNow = () => {
-    const d = new Date()
-    const pad = (n: number) => String(n).padStart(2, '0')
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-  }
-
-  /** 打开正文编辑 */
-  const handleContentManage = (row: any) => {
-    // 表格插槽中的 row 可能是副本，统一从数据源取原始行
-    const target = allHelp.value.find((h) => h.id === row.id) || row
-    currentHelp.value = target
-    contentHtml.value = target.contentHtml || ''
-    contentUpdatedAt.value = target.updatedAt || formatNow()
-    contentEditing.value = true
-    applyEditorContent(contentHtml.value)
-  }
-
-  const closeContentEditor = () => {
-    contentEditing.value = false
-    currentHelp.value = null
-  }
-
-  /** 保存正文 */
-  const handleSaveContent = () => {
-    if (!currentHelp.value) return
-    let html = editorRef.value?.getHtml?.() ?? contentHtml.value
-    // 兜底：编辑器模型为空但可视区域已有内容时，直接取当前 DOM
-    const editable = editorRef.value?.getEditor?.()?.getEditableContainer?.()
-    if ((!html || html === '<p><br></p>') && editable?.innerText?.trim()) {
-      const clone = editable.cloneNode(true) as HTMLElement
-      clone.querySelectorAll('[data-slate-placeholder]').forEach((node) => node.remove())
-      html = clone.innerHTML
-    }
-    contentHtml.value = html
-    const updatedAt = formatNow()
-    const target = allHelp.value.find((h) => h.id === currentHelp.value.id)
-    if (target) {
-      target.contentHtml = html
-      target.updatedAt = updatedAt
-    }
-    currentHelp.value.contentHtml = html
-    currentHelp.value.updatedAt = updatedAt
-    contentUpdatedAt.value = updatedAt
-    ElMessage.success('正文已保存')
-  }
-
-  const handleDelete = (row: any) => {
-    ElMessageBox.confirm(`确定要删除「${row.productName}」的帮助文档吗？`, '提示', {
-      type: 'warning'
-    }).then(() => {
-      allHelp.value = allHelp.value.filter((h) => h.id !== row.id)
-      pagination.value.total = allHelp.value.length
-      ElMessage.success('删除成功')
-    }).catch(() => {})
-  }
-
-  const handleSubmit = async () => {
-    if (!formRef.value) return
-    await formRef.value.validate((valid) => {
-      if (!valid) return
-      if (isEdit.value) {
-        const idx = allHelp.value.findIndex((h) => h.id === formData.id)
-        if (idx !== -1) {
-          formData.docCount = formData.docs.length
-          formData.uploadProgress = formData.docs.length > 0 ? 100 : 0
-          allHelp.value[idx] = { ...formData }
-        }
-        ElMessage.success('编辑成功')
-      } else {
-        const newId = Math.max(...allHelp.value.map((h) => h.id), 0) + 1
-        formData.id = newId
-        formData.docCount = formData.docs.length
-        formData.uploadProgress = formData.docs.length > 0 ? 100 : 0
-        allHelp.value.push({ ...formData })
-        pagination.value.total = allHelp.value.length
-        ElMessage.success('新增成功')
+  /** 打开预览 */
+  const handlePreview = async (row: HelpDocumentRow) => {
+    try {
+      const detail = await fetchHelpDocumentById(row.id)
+      if (!detail) {
+        ElMessage.error('文档不存在或已被删除')
+        return
       }
-      dialogVisible.value = false
+      previewTitle.value = detail.title
+      previewProduct.value = detail.product_name
+      previewHtml.value = detail.content_html || '<p>暂无正文内容</p>'
+      previewFileUrl.value = detail.file_url || ''
+      previewUpdatedAt.value = detail.updated_at || detail.created_at || ''
+      previewVisible.value = true
+    } catch (e: any) {
+      console.error(e)
+      ElMessage.error(e?.message || '加载文档详情失败')
+    }
+  }
+
+  /** 切换前台展示 */
+  const handleStatusChange = async (row: HelpDocumentRow, value: string | number | boolean) => {
+    const next = Boolean(value)
+    const prev = row.is_published !== false
+    if (next === prev) return
+    row.is_published = next
+    try {
+      await updateHelpDocument(row.id, { is_published: next })
+      ElMessage.success(next ? '已在前台展示' : '已下架，前台不再展示')
+    } catch (e: any) {
+      row.is_published = prev
+      console.error(e)
+      ElMessage.error(e?.message || '状态更新失败')
+    }
+  }
+
+  /** 删除 */
+  const handleDelete = (row: HelpDocumentRow) => {
+    ElMessageBox.confirm(`确定要删除帮助文档「${row.title}」吗？`, '提示', {
+      type: 'warning'
     })
+      .then(async () => {
+        try {
+          await deleteHelpDocument(row)
+          ElMessage.success('删除成功')
+          await loadList()
+        } catch (e: any) {
+          console.error(e)
+          ElMessage.error(e?.message || '删除失败')
+        }
+      })
+      .catch(() => {})
   }
 
-  const handleDialogClose = () => {
-    formRef.value?.resetFields()
-    clearParseTimer()
-    resetForm()
-    uploading.value = false
-    parseProgress.value = 0
-    parseStage.value = ''
-    markdownSource.value = ''
+  /** 产品选择变化：同步 slug */
+  const handleProductChange = (name: string) => {
+    const found = productList.value.find((p) => p.title === name)
+    formData.product_slug = found?.slug || name.trim()
   }
 
-  /** 文档上传前校验 */
-  const ALLOWED_EXTS = ['.md']
-  const MAX_DOC_MB = 2
-
-  const handleDocBeforeUpload = (file: File) => {
+  /** PDF 上传前校验 */
+  const handlePdfBeforeUpload = (file: File) => {
     const ext = '.' + (file.name.split('.').pop() || '').toLowerCase()
-    if (!ALLOWED_EXTS.includes(ext)) {
-      ElMessage.error('仅支持 Markdown（.md）格式')
+    if (ext !== '.pdf' && file.type !== 'application/pdf') {
+      ElMessage.error('仅支持 PDF（.pdf）格式')
       return false
     }
     const sizeMb = file.size / 1024 / 1024
-    if (sizeMb > MAX_DOC_MB) {
-      ElMessage.error(`文档大小不能超过 ${MAX_DOC_MB}MB，当前 ${sizeMb.toFixed(2)}MB`)
+    if (sizeMb > MAX_PDF_MB) {
+      ElMessage.error(`PDF 大小不能超过 ${MAX_PDF_MB}MB，当前 ${sizeMb.toFixed(2)}MB`)
       return false
     }
     return true
   }
 
-  /** 模拟 Markdown 上传 + 自动解析 */
-  let parseTimer: ReturnType<typeof setInterval> | null = null
+  /** 上传并解析 PDF */
+  const handlePdfUpload = async (options: UploadRequestOptions) => {
+    const file = options.file
+    parsing.value = true
+    showProgress.value = true
+    parsePercent.value = 0
+    parseStage.value = '正在上传 PDF...'
 
-  const clearParseTimer = () => {
-    if (parseTimer) {
-      clearInterval(parseTimer)
-      parseTimer = null
+    try {
+      // 上一次上传尚未保存的文件先清理，避免产生孤儿文件
+      if (pendingPdfPaths.value.length) {
+        await Promise.all(pendingPdfPaths.value.map((path) => deleteHelpPdfByPath(path)))
+        pendingPdfPaths.value = []
+      }
+
+      const { url, path } = await uploadHelpPdf(file)
+      pendingPdfPaths.value.push(path)
+      formData.file_name = file.name
+      formData.file_size = file.size
+      formData.file_url = url
+      parsePercent.value = 15
+      parseStage.value = 'PDF 已上传，正在解析文本...'
+
+      const result = await parsePdfToHtml(file, (percent, stage) => {
+        parsePercent.value = Math.min(99, 15 + Math.round(percent * 0.84))
+        parseStage.value = stage
+      })
+
+      formData.content_html = result.html
+      if (!formData.title.trim()) {
+        formData.title = result.title || file.name.replace(/\.pdf$/i, '')
+      }
+      if (!formData.summary.trim()) {
+        formData.summary = buildSummary(result.html)
+      }
+      parsePercent.value = 100
+      parseStage.value = `解析完成，共 ${result.pageCount} 页`
+      ElMessage.success(`PDF 解析完成，共提取 ${result.textLength} 个字符`)
+      options.onSuccess?.({ url })
+    } catch (e: any) {
+      console.error(e)
+      parseStage.value = e?.message || 'PDF 解析失败'
+      ElMessage.error(e?.message || 'PDF 解析失败')
+      options.onError?.(e)
+    } finally {
+      parsing.value = false
     }
   }
 
-  const handleDocUpload = (options: any) => {
-    const file = options.file
-    uploading.value = true
-    parseProgress.value = 0
-
-    // 读取 Markdown 原文
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      if (!uploading.value) return
-      markdownSource.value = (e.target?.result as string) || ''
+  /** 移除 PDF */
+  const removePdf = () => {
+    if (pendingPdfPaths.value.length) {
+      const pending = pendingPdfPaths.value.slice()
+      pendingPdfPaths.value = []
+      pending.forEach((path) => deleteHelpPdfByPath(path))
     }
-    reader.readAsText(file)
+    formData.file_name = ''
+    formData.file_size = 0
+    formData.file_url = ''
+    showProgress.value = false
+    parsePercent.value = 0
+    parseStage.value = ''
+  }
 
-    const stages = [
-      { progress: 20, text: '正在上传 Markdown 文档...' },
-      { progress: 45, text: '正在解析 Markdown 内容...' },
-      { progress: 70, text: '正在转换为网页（HTML）结构...' },
-      { progress: 90, text: '正在生成前端可用的页面数据...' },
-      { progress: 100, text: '解析完成' }
-    ]
-
-    let stepIdx = 0
-    parseTimer = setInterval(() => {
-      if (stepIdx >= stages.length) {
-        clearParseTimer()
-        formData.docs = [
-          {
-            name: file.name,
-            type: '.md',
-            size: (file.size / 1024 / 1024).toFixed(2) + 'MB',
-            status: '已解析'
-          }
-        ]
-        uploading.value = false
-        ElMessage.success('Markdown 已解析并生成网页结构')
+  /** 保存 */
+  const handleSubmit = async () => {
+    if (!formRef.value) return
+    await formRef.value.validate(async (valid) => {
+      if (!valid) return
+      if (!formData.content_html.trim()) {
+        ElMessage.error('请先上传 PDF 并等待解析完成')
         return
       }
-      parseProgress.value = stages[stepIdx].progress
-      parseStage.value = stages[stepIdx].text
-      stepIdx++
-    }, 600)
-  }
+      saving.value = true
+      try {
+        const payload = {
+          product_slug: formData.product_slug || formData.product_name.trim(),
+          product_name: formData.product_name.trim(),
+          title: formData.title.trim(),
+          summary: formData.summary.trim(),
+          file_name: formData.file_name,
+          file_size: Number(formData.file_size) || 0,
+          file_url: formData.file_url,
+          content_html: formData.content_html,
+          sort_order: formData.sort_order ?? 0,
+          is_published: formData.is_published
+        }
+        if (isEdit.value) {
+          await updateHelpDocument(editingId.value, payload)
+          ElMessage.success('编辑成功')
+        } else {
+          await createHelpDocument(payload)
+          ElMessage.success('新增成功')
+        }
 
-  /** 移除当前文档 */
-  const removeCurrentDoc = () => {
-    formData.docs.pop()
-    markdownSource.value = ''
-    parseProgress.value = 0
-  }
+        // 保存成功：本次上传已被数据库引用，替换文件时清理旧 PDF
+        const previousFileUrl = originalFileUrl.value
+        pendingPdfPaths.value = []
+        originalFileUrl.value = ''
+        if (previousFileUrl && previousFileUrl !== payload.file_url) {
+          await deleteHelpPdfByUrl(previousFileUrl)
+        }
 
-  /** 进度状态 */
-  const progressStatus = (row: any) => {
-    if (row.uploadProgress === 0) return ''
-    if (row.uploadProgress === 100) return 'success'
-    return 'warning'
-  }
-
-  /** 文档图标 */
-  const docIcon = (type: string) => {
-    const icons: Record<string, string> = {
-      '.pdf': 'ri:file-pdf-line',
-      '.doc': 'ri:file-word-line',
-      '.docx': 'ri:file-word-line',
-      '.md': 'ri:markdown-line',
-      '.html': 'ri:html5-line',
-      '.txt': 'ri:file-text-line'
-    }
-    return icons[type] || 'ri:file-line'
-  }
-
-  /** 生成模拟数据 */
-  function generateHelpData() {
-    return [
-      {
-        id: 1,
-        productName: '教务系统',
-        summary: '涵盖排课、考务、成绩管理、教学评价等全流程操作文档',
-        uploadProgress: 100,
-        docCount: 4,
-        docs: [
-          { name: '教务系统使用手册.pdf', type: '.pdf', size: '2.35MB', status: '已解析' },
-          { name: '排课操作指南.docx', type: '.docx', size: '1.20MB', status: '已解析' },
-          { name: '成绩录入教程.md', type: '.md', size: '0.15MB', status: '已解析' },
-          { name: '考务管理.html', type: '.html', size: '0.80MB', status: '已解析' }
-        ]
-      },
-      {
-        id: 2,
-        productName: '实验室预约管理系统',
-        summary: '设备预约、使用记录、实验室管理等操作文档',
-        uploadProgress: 75,
-        docCount: 3,
-        docs: [
-          { name: '实验室预约手册.pdf', type: '.pdf', size: '1.80MB', status: '已解析' },
-          { name: '设备管理.docx', type: '.docx', size: '0.95MB', status: '已解析' },
-          { name: '使用记录导出.md', type: '.md', size: '0.10MB', status: '解析中' }
-        ]
-      },
-      {
-        id: 3,
-        productName: '文件执行与评审管理系统',
-        summary: '文件上传、批复、执行、审批四大环节操作说明',
-        uploadProgress: 100,
-        docCount: 2,
-        docs: [
-          { name: '文件评审手册.pdf', type: '.pdf', size: '3.10MB', status: '已解析' },
-          { name: '审批流程.docx', type: '.docx', size: '1.50MB', status: '已解析' }
-        ]
-      },
-      {
-        id: 4,
-        productName: '人力资源管理系统 – 工资、绩效、考评、分析',
-        summary: '绩效管理、工资管理、档案管理等模块操作文档',
-        uploadProgress: 50,
-        docCount: 2,
-        docs: [
-          { name: '人力资源系统手册.pdf', type: '.pdf', size: '4.20MB', status: '已解析' },
-          { name: '工资管理.docx', type: '.docx', size: '2.00MB', status: '解析中' }
-        ]
-      },
-      {
-        id: 5,
-        productName: '班牌系统 – 班级的综合信息窗口',
-        summary: '班牌设备绑定、班级信息展示等操作说明',
-        uploadProgress: 100,
-        docCount: 1,
-        docs: [
-          { name: '班牌系统使用指南.pdf', type: '.pdf', size: '1.50MB', status: '已解析' }
-        ]
-      },
-      {
-        id: 6,
-        productName: '课程档案管理智能系统',
-        summary: '课程资料归档、教学过程留痕、检索调用等文档',
-        uploadProgress: 0,
-        docCount: 0,
-        docs: []
-      },
-      {
-        id: 7,
-        productName: '实习易',
-        summary: '企业端、教师端、学生端三端使用操作文档',
-        uploadProgress: 100,
-        docCount: 3,
-        docs: [
-          { name: '实习易-企业端.pdf', type: '.pdf', size: '2.00MB', status: '已解析' },
-          { name: '实习易-教师端.pdf', type: '.pdf', size: '1.80MB', status: '已解析' },
-          { name: '实习易-学生端.pdf', type: '.pdf', size: '1.60MB', status: '已解析' }
-        ]
-      },
-      {
-        id: 8,
-        productName: '德育系统 – 学生德育评价系统',
-        summary: '德育评分指标设置、加减分管理等操作文档',
-        uploadProgress: 25,
-        docCount: 1,
-        docs: [
-          { name: '德育系统手册.pdf', type: '.pdf', size: '2.50MB', status: '解析中' }
-        ]
-      },
-      {
-        id: 9,
-        productName: '院长助手 – 学院概况数据统计与分析',
-        summary: '数据分析、报表查看、决策支持等使用说明',
-        uploadProgress: 100,
-        docCount: 2,
-        docs: [
-          { name: '院长助手使用手册.pdf', type: '.pdf', size: '3.00MB', status: '已解析' },
-          { name: '数据分析模块.md', type: '.md', size: '0.20MB', status: '已解析' }
-        ]
-      },
-      {
-        id: 10,
-        productName: '报修系统',
-        summary: '报修提交、维修跟踪、资产管理等操作文档',
-        uploadProgress: 0,
-        docCount: 0,
-        docs: []
+        dialogVisible.value = false
+        await loadList()
+      } catch (e: any) {
+        console.error(e)
+        ElMessage.error(e?.message || '保存失败')
+      } finally {
+        saving.value = false
       }
-    ]
+    })
   }
+
+  const handleDialogClose = () => {
+    formRef.value?.resetFields()
+    // 取消/关闭弹窗时，清理本次上传但未保存的 PDF
+    const pending = pendingPdfPaths.value.slice()
+    pendingPdfPaths.value = []
+    originalFileUrl.value = ''
+    resetForm()
+    pending.forEach((path) => deleteHelpPdfByPath(path))
+  }
+
+  const openFile = (url: string) => {
+    window.open(url, '_blank', 'noopener')
+  }
+
+  /** 工具函数 */
+  const formatDate = (value?: string) => {
+    if (!value) return '-'
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return value
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+  }
+
+  const formatFileSize = (size: number) => {
+    if (!size) return ''
+    if (size < 1024) return `${size} B`
+    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
+    return `${(size / 1024 / 1024).toFixed(2)} MB`
+  }
+
+  const stripHtml = (html: string) =>
+    html
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim()
+
+  const buildSummary = (html: string) => {
+    const text = stripHtml(html)
+    return text.length > 100 ? text.slice(0, 100) + '…' : text
+  }
+
+  onMounted(() => {
+    loadProducts()
+    loadList()
+  })
 </script>
 
 <style lang="scss" scoped>
-  /* 页面标题与查询区 */
+  .help-page {
+    display: flex;
+    flex-direction: column;
+  }
+
   .help-page-header {
-    padding: 4px 4px 16px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
   }
 
   .help-page-title {
     margin: 0;
-    font-size: 18px;
-    font-weight: 600;
+    font-size: 20px;
+    font-weight: 700;
     color: var(--el-text-color-primary);
   }
 
   .help-page-desc {
-    margin: 8px 0 18px;
+    margin: 6px 0 0;
     font-size: 13px;
+    line-height: 1.6;
     color: var(--el-text-color-secondary);
+  }
+
+  .add-btn {
+    flex-shrink: 0;
   }
 
   .help-search-row {
     display: flex;
     align-items: center;
     gap: 10px;
+    margin: 18px 0 16px;
     flex-wrap: wrap;
   }
 
-  .help-search-label {
-    font-size: 14px;
-    color: var(--el-text-color-regular);
-  }
-
   .help-search-input {
-    width: 260px;
+    width: 300px;
+    max-width: 100%;
   }
 
-  .help-search-row .add-btn {
-    margin-left: auto;
-  }
-
-  /* 正文编辑视图 */
-  .content-edit-view {
+  .product-cell {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 2px;
   }
 
-  .content-edit-header {
-    display: flex;
+  .product-name {
+    font-weight: 500;
+    color: var(--el-text-color-primary);
+  }
+
+  .product-slug {
+    font-size: 12px;
+    color: var(--el-text-color-placeholder);
+  }
+
+  .file-link {
+    display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 4px 4px 8px;
-
-    .back-btn {
-      font-size: 13px;
-      color: var(--el-text-color-regular);
-
-      &:hover {
-        color: var(--el-color-primary);
-      }
-    }
-
-    .breadcrumb-sep {
-      color: var(--el-text-color-placeholder);
-    }
-
-    .current-title {
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--el-text-color-primary);
-    }
-
-    .header-actions {
-      margin-left: auto;
-    }
+    max-width: 100%;
+    color: var(--el-color-primary);
   }
 
-  .info-card,
-  .editor-card {
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 8px;
+  .file-icon {
+    font-size: 16px;
+    flex-shrink: 0;
   }
 
-  .info-card :deep(.el-card__body) {
-    padding: 18px 24px;
+  .file-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .info-grid {
+  .status-cell {
     display: flex;
-    flex-direction: column;
-    gap: 10px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
   }
 
-  .info-row {
-    display: flex;
+  .status-text {
+    font-size: 12px;
+    color: var(--el-color-success);
+
+    &.is-off {
+      color: var(--el-text-color-secondary);
+    }
+  }
+
+  .updated-at {
     font-size: 13px;
-    line-height: 1.5;
-
-    .info-label {
-      width: 90px;
-      flex: none;
-      text-align: right;
-      color: var(--el-text-color-secondary);
-    }
-
-    .info-value {
-      color: var(--el-text-color-primary);
-    }
-
-    .info-empty {
-      color: var(--el-text-color-placeholder);
-    }
-
-    .doc-link {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      color: var(--el-text-color-primary);
-    }
-  }
-
-  .editor-card {
-    :deep(.el-card__header) {
-      padding: 12px 20px;
-    }
-
-    :deep(.el-card__body) {
-      padding: 0;
-    }
-  }
-
-  .editor-card-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-
-    .editor-hint {
-      font-size: 12px;
-      color: var(--el-text-color-secondary);
-    }
-  }
-
-  /* 帮助摘要 */
-  .summary-cell {
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-
-    .summary-icon {
-      margin-top: 2px;
-      font-size: 16px;
-      color: var(--el-text-color-secondary);
-      flex-shrink: 0;
-    }
-
-    .summary-text {
-      font-size: 13px;
-      line-height: 1.6;
-      color: var(--el-text-color-primary);
-    }
-  }
-
-  /* 操作列三点按钮 */
-  .more-btn {
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: none;
-    border-radius: 6px;
-    background-color: var(--el-fill-color-light);
     color: var(--el-text-color-secondary);
-    cursor: pointer;
-    transition: all 0.2s;
-
-    :deep(svg) {
-      font-size: 16px;
-    }
-
-    &:hover,
-    &:focus {
-      background-color: var(--el-color-primary-light-9);
-      color: var(--el-color-primary);
-    }
   }
 
-  /* 文档进度 */
-  .progress-cell {
+  .operation-cell {
     display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 4px;
-
-    :deep(.el-progress) {
-      width: 160px;
-    }
-
-    .progress-doc-count {
-      font-size: 12px;
-      color: var(--el-text-color-secondary);
-    }
+    justify-content: center;
+    gap: 2px;
   }
 
-  /* 弹窗内文档上传 */
-  .doc-upload-section {
+  .form-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 200px;
+    gap: 0 16px;
+  }
+
+  .pdf-upload-area {
     width: 100%;
   }
 
-  .doc-drag-uploader {
+  .pdf-uploader {
     width: 100%;
-
-    :deep(.el-upload) {
-      width: 100%;
-    }
 
     :deep(.el-upload-dragger) {
-      width: 100%;
-      padding: 32px 20px;
-      border: 2px dashed var(--el-border-color);
+      padding: 18px 12px;
       border-radius: 8px;
-      transition: all 0.25s;
-    }
-
-    :deep(.el-upload-dragger:hover) {
-      border-color: var(--el-color-primary);
     }
   }
 
-  .doc-drag-content {
+  .pdf-drag-content {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: 2px;
   }
 
-  .doc-drag-icon {
-    font-size: 44px;
+  .pdf-drag-icon {
+    font-size: 30px;
     color: var(--el-color-primary);
-    opacity: 0.8;
   }
 
-  .doc-drag-title {
-    margin: 0;
+  .pdf-drag-title {
+    margin: 4px 0 0;
     font-size: 14px;
-    color: var(--el-text-color-primary);
+    color: var(--el-text-color-regular);
 
     em {
       color: var(--el-color-primary);
       font-style: normal;
-      text-decoration: underline;
     }
   }
 
-  .doc-drag-hint {
+  .pdf-drag-hint {
     margin: 0;
     font-size: 12px;
-    color: var(--el-text-color-secondary);
+    color: var(--el-text-color-placeholder);
   }
 
-  /* 当前文档 */
-  .current-doc {
+  .pdf-file-card {
     display: flex;
     align-items: center;
     gap: 8px;
-    width: 100%;
-    padding: 10px 14px;
-    border-radius: 6px;
-    background-color: var(--el-fill-color-light);
+    margin-top: 10px;
+    padding: 8px 12px;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
+    background: var(--el-fill-color-lighter);
   }
 
-  .current-doc-icon {
-    font-size: 16px;
-    color: var(--el-text-color-secondary);
-    flex-shrink: 0;
+  .pdf-file-icon {
+    font-size: 22px;
+    color: #e5484d;
   }
 
-  .current-doc-name {
+  .pdf-file-main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .pdf-file-name {
     font-size: 13px;
     color: var(--el-text-color-primary);
     overflow: hidden;
@@ -1048,68 +954,161 @@
     white-space: nowrap;
   }
 
-  .current-doc-size {
+  .pdf-file-size {
     font-size: 12px;
     color: var(--el-text-color-secondary);
   }
 
-  .current-doc-remove {
-    margin-left: auto;
-    font-size: 13px;
-  }
-
-  /* 上传进度 */
-  .upload-progress-row {
+  .pdf-progress {
     display: flex;
     align-items: center;
-    gap: 12px;
-    width: 100%;
+    gap: 10px;
+    margin-top: 10px;
   }
 
-  .upload-progress-bar {
+  .pdf-progress :deep(.el-progress) {
     flex: 1;
-
-    :deep(.el-progress-bar__outer) {
-      background-color: var(--el-fill-color);
-    }
   }
 
-  .upload-progress-text {
-    display: flex;
+  .pdf-progress-text {
+    display: inline-flex;
     align-items: center;
     gap: 4px;
-    flex-shrink: 0;
-    font-size: 13px;
+    font-size: 12px;
     color: var(--el-text-color-secondary);
+    white-space: nowrap;
 
     &.is-done {
       color: var(--el-color-success);
     }
   }
 
-  /* Markdown 原文 */
-  .markdown-box {
+  .result-panel {
     width: 100%;
-    padding: 14px 16px;
-    border-radius: 6px;
-    background-color: var(--el-fill-color-light);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
+    overflow: hidden;
   }
 
-  .markdown-source {
-    margin: 0;
-    font-family: Menlo, Consolas, 'Courier New', monospace;
+  .result-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: var(--el-fill-color-lighter);
+    border-bottom: 1px solid var(--el-border-color-lighter);
+  }
+
+  .result-tabs {
+    display: flex;
+    gap: 4px;
+  }
+
+  .result-tab {
+    padding: 4px 12px;
     font-size: 13px;
-    line-height: 1.8;
+    border-radius: 6px;
     color: var(--el-text-color-regular);
-    white-space: pre-wrap;
-    word-break: break-word;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    transition: all 0.15s;
+
+    &:hover {
+      color: var(--el-color-primary);
+    }
+
+    &.active {
+      color: var(--el-color-primary);
+      background: var(--el-color-primary-light-9);
+    }
   }
 
-  .markdown-note {
-    margin-top: 12px;
-    padding-top: 10px;
-    border-top: 1px dashed var(--el-border-color);
+  .result-meta {
     font-size: 12px;
     color: var(--el-text-color-secondary);
+  }
+
+  .html-preview {
+    padding: 16px;
+    line-height: 1.8;
+    color: var(--el-text-color-regular);
+    overflow-y: auto;
+
+    :deep(h1) {
+      font-size: 22px;
+      font-weight: 700;
+      margin: 18px 0 10px;
+    }
+
+    :deep(h2) {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 16px 0 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--el-border-color-lighter);
+    }
+
+    :deep(h3) {
+      font-size: 15px;
+      font-weight: 600;
+      margin: 14px 0 6px;
+    }
+
+    :deep(p) {
+      margin: 8px 0;
+    }
+
+    :deep(ul),
+    :deep(ol) {
+      padding-left: 22px;
+      margin: 8px 0;
+    }
+
+    :deep(li) {
+      margin: 4px 0;
+    }
+
+    :deep(a) {
+      color: var(--el-color-primary);
+      text-decoration: underline;
+    }
+
+    :deep(img) {
+      max-width: 100%;
+    }
+  }
+
+  .form-preview {
+    max-height: 360px;
+    background: #fff;
+  }
+
+  .html-source-editor {
+    :deep(.el-textarea__inner) {
+      font-family: Consolas, Monaco, 'Courier New', monospace;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+  }
+
+  .preview-dialog-meta {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 12px;
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+
+    a {
+      color: var(--el-color-primary);
+    }
+  }
+
+  .preview-dialog-body {
+    max-height: 68vh;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
+    background: #fff;
   }
 </style>

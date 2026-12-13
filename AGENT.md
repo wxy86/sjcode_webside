@@ -189,9 +189,47 @@ VITE_DROP_CONSOLE = true
 | `created_at` | timestamptz | `now()` | 创建时间 |
 | `updated_at` | timestamptz | `now()` | 更新时间 |
 
+#### `public.product_categories` — 产品分类（后台维护）
+
+| 列 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `id` | uuid **PK** | `gen_random_uuid()` | 主键 |
+| `name` | text **UNIQUE** | — | 分类名称 |
+| `sort_order` | integer | `0` | 排序（升序展示） |
+| `is_enabled` | boolean | `true` | 是否启用（停用后不出现在产品表单下拉） |
+| `created_at` | timestamptz | `now()` | 创建时间 |
+| `updated_at` | timestamptz | `now()` | 更新时间 |
+
+建表 SQL：`migrations/20261212_create_product_categories.sql`。
+后台页面：`back end/src/views/system/product-category/index.vue`；
+数据访问：`back_end_api/product-categories.ts`（表不存在时自动降级为本机 localStorage）。
+
+#### `public.help_documents` — 帮助文档（PDF 解析为 HTML）
+
+| 列 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `id` | uuid **PK** | `gen_random_uuid()` | 主键 |
+| `product_slug` | text | `''` | 所属产品 slug，前台按此分组 |
+| `product_name` | text | — | 产品名称（展示用） |
+| `title` | text | — | 文档标题 |
+| `summary` | text | `''` | 列表摘要 |
+| `file_name` | text | `''` | 原始 PDF 文件名 |
+| `file_size` | bigint | `0` | PDF 字节数 |
+| `file_url` | text | `''` | PDF 公开地址（Storage） |
+| `content_html` | text | `''` | PDF 解析后的 HTML 正文 |
+| `sort_order` | integer | `0` | 同一产品下排序（升序） |
+| `is_published` | boolean | `true` | 是否在前台展示 |
+| `created_at` | timestamptz | `now()` | 创建时间 |
+| `updated_at` | timestamptz | `now()` | 更新时间 |
+
+建表 SQL：`migrations/20261214_create_help_documents.sql`（含 Storage bucket 与策略）。
+后台页面：`back end/src/views/help-center/index.vue`（上传 PDF → 自动解析 → 保存）；
+后台依赖：`pdfjs-dist`（浏览器端解析，按需加载）与 `back end/src/utils/pdf-to-html.ts`；
+数据访问：`back_end_api/help-documents.ts`；前台读取：`Front end/lib/help.ts`。
+
 ### 4.3 行级安全（RLS）
 
-两张表 **RLS 均已开启**，策略如下：
+业务表 **RLS 均已开启**，策略如下：
 
 | 表 | 策略名 | 操作 | 条件 | 适用角色 |
 |---|---|---|---|---|
@@ -203,6 +241,14 @@ VITE_DROP_CONSOLE = true
 | banners | `banners_admin_insert` | INSERT | `true` | public |
 | banners | `banners_admin_update` | UPDATE | `true` | public |
 | banners | `banners_admin_delete` | DELETE | `true` | public |
+| product_categories | `product_categories_public_read` | SELECT | `true` | public |
+| product_categories | `product_categories_admin_insert` | INSERT | `true` | public |
+| product_categories | `product_categories_admin_update` | UPDATE | `true` | public |
+| product_categories | `product_categories_admin_delete` | DELETE | `true` | public |
+| help_documents | `help_documents_public_read` | SELECT | `true` | public |
+| help_documents | `help_documents_admin_insert` | INSERT | `true` | public |
+| help_documents | `help_documents_admin_update` | UPDATE | `true` | public |
+| help_documents | `help_documents_admin_delete` | DELETE | `true` | public |
 
 > 🚨 **已知安全风险（待修复）**：`*_admin_*` 策略的条件是字面量 `true`，且角色为 `public`，意味着**任何拿到 anon key 的匿名访客都可以增删改 `news` 和 `banners`**。
 > 修复方向：给这些策略加上角色限制（例如限定为 `authenticated`），或改用 `auth.uid() IS NOT NULL` / 自定义 admin 判定函数；同时后台管理应接入 Supabase Auth 而非 Mock 登录。
@@ -214,8 +260,9 @@ VITE_DROP_CONSOLE = true
 |---|---|---|---|
 | `news-images` | ✅ public | 新闻封面 | `back end/src/api/news.ts` → `uploadNewsImage()` |
 | `banner-images` | ✅ public | 轮播图 | `back end/src/api/banners.ts` → `uploadBannerImage()` |
+| `help-documents` | ✅ public | 帮助文档 PDF 原件 | `back_end_api/help-documents.ts` → `uploadHelpPdf()` |
 
-对象路径规则：`news/<timestamp>-<random>.<ext>`、`banners/<timestamp>-<random>.<ext>`。
+对象路径规则：`news/<timestamp>-<random>.<ext>`、`banners/<timestamp>-<random>.<ext>`、`pdf/<timestamp>-<random>.pdf`。
 每个 bucket 在 `storage.objects` 上各有 4 条策略（read/insert/update/delete），**均授予 `public` 角色** → 同样存在匿名可传可删的风险。
 
 ### 4.5 数据流对照
@@ -225,6 +272,8 @@ VITE_DROP_CONSOLE = true
 | 新闻 | `Front end/lib/news.ts`（只取 `is_published = true`） | `back end/src/api/news.ts` | 列表按 `published_at` desc → `created_at` desc |
 | 轮播图 | `Front end/lib/banners.ts`（只取 `is_enabled = true`，字段白名单） | `back end/src/api/banners.ts` | 按 `sort_order` 排序 |
 | 产品 | `Front end/lib/products.ts`（**静态数组，10 条**） | 改代码而非改数据库 | 有 `getProduct(slug)` |
+| 产品分类 | 后台产品表单下拉 / 分类管理页 | 后台「系统管理 → 产品分类」 | 表不存在时自动降级为本机 localStorage |
+| 帮助文档 | `Front end/lib/help.ts`（只取 `is_published = true`） | 后台「帮助」上传 PDF → 解析 → `help_documents` | 前台按产品分组、按 `sort_order` 排序；正文直接渲染 `content_html` |
 | 用户/登录 | localStorage（前台）+ Mock API（后台） | — | 无数据库表 |
 
 ### 4.6 修改数据库时的规则
