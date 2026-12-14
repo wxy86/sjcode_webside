@@ -26,6 +26,51 @@ function loadPdfjs(): Promise<PdfjsModule> {
   return pdfjsPromise
 }
 
+/**
+ * CMap / 标准字体资源目录（由 scripts/copy-pdfjs-assets.mjs 在 dev/build 前复制到 public）。
+ * 中文 PDF 常使用 CID 字体，缺少 CMap 时 pdfjs 无法把字形映射为文字。
+ */
+const PDFJS_ASSET_BASE = `${import.meta.env.BASE_URL || '/'}pdfjs/`
+
+type PDFDocumentProxy = import('pdfjs-dist').PDFDocumentProxy
+
+/** 无文字层（扫描件 / 文字转轮廓）时，把每页渲染成图片嵌入 HTML */
+async function renderPagesToImageHtml(
+  pdf: PDFDocumentProxy,
+  onProgress?: (percent: number, stage: string) => void
+): Promise<string> {
+  const parts: string[] = [
+    '<p><em>该 PDF 未包含可提取的文字，已按页面图片展示。</em></p>'
+  ]
+
+  for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
+    const page = await pdf.getPage(pageNo)
+    const viewport = page.getViewport({ scale: 2 })
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.floor(viewport.width))
+    canvas.height = Math.max(1, Math.floor(viewport.height))
+
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('无法创建画布，浏览器不支持 PDF 页面渲染')
+
+    await page.render({ canvasContext: context, viewport }).promise
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.85)
+    parts.push(
+      `<figure><img src="${dataUrl}" alt="第 ${pageNo} 页" /><figcaption>第 ${pageNo} 页</figcaption></figure>`
+    )
+
+    page.cleanup()
+    canvas.width = 0
+    canvas.height = 0
+    onProgress?.(
+      Math.round((pageNo / pdf.numPages) * 100),
+      `正在生成页面图片 ${pageNo}/${pdf.numPages}...`
+    )
+  }
+
+  return parts.join('\n')
+}
+
 export interface PdfParseResult {
   /** 解析后的 HTML 正文 */
   html: string
@@ -35,6 +80,8 @@ export interface PdfParseResult {
   title: string
   /** 提取到的文本总长度 */
   textLength: number
+  /** text：提取到文字；image：未提取到文字，按页面图片展示 */
+  mode: 'text' | 'image'
 }
 
 interface RawLine {
@@ -53,6 +100,7 @@ const PAGE_NUMBER_RE = /^(第\s*\d+\s*页(\s*共\s*\d+\s*页)?|\d+\s*\/\s*\d+|\d
 const LIST_BULLET_RE = /^([•·▪◦●○■□◆◇\-–—*])\s+(.*)$/
 const LIST_NUMBER_RE = /^(\d{1,3})[.)、]\s*(.*)$/
 const HEADING_NUMBER_RE = /^(第[一二三四五六七八九十百]+[章节部分篇]|[一二三四五六七八九十]+、|\d+(\.\d+)*[.、]?\s)/
+const META_LABEL_RE = /^(版本|发布日期|更新日期|适用对象|作者|编制|审核|文档编号)[:：]/
 
 /** HTML 转义 */
 function escapeHtml(value: string): string {
@@ -119,15 +167,20 @@ function detectBodySize(lines: RawLine[]): number {
   return best || 12
 }
 
-/** 过滤页眉、页脚与页码 */
+/** 过滤页眉、页脚与页码（忽略其中的数字差异，如“第 1 页 / 第 2 页”） */
 function removeRepeatedLines(pages: RawLine[][]): RawLine[][] {
-  if (pages.length >= 3) {
+  if (pages.length >= 2) {
+    const normalize = (text: string) =>
+      text
+        .trim()
+        .replace(/\d+/g, '#')
+        .replace(/\s+/g, ' ')
     const counter = new Map<string, number>()
     for (const lines of pages) {
       if (!lines.length) continue
       const candidates = [lines[0].text, lines[lines.length - 1].text]
       for (const text of candidates) {
-        const key = text.trim()
+        const key = normalize(text)
         if (!key || key.length > 60) continue
         counter.set(key, (counter.get(key) || 0) + 1)
       }
@@ -139,7 +192,7 @@ function removeRepeatedLines(pages: RawLine[][]): RawLine[][] {
     return pages.map((lines) =>
       lines.filter((line, index) => {
         const isEdge = index === 0 || index === lines.length - 1
-        if (isEdge && repeated.has(line.text)) return false
+        if (isEdge && repeated.has(normalize(line.text))) return false
         return true
       })
     )
@@ -178,9 +231,11 @@ function buildHtml(lines: RawLine[]): string {
 
     const ratio = line.height / bodySize
     let heading: 'h1' | 'h2' | 'h3' | null = null
-    if (ratio >= 1.6) heading = 'h1'
-    else if (ratio >= 1.32) heading = 'h2'
-    else if (ratio >= 1.14 && text.length <= 60 && !/[。！？；]$/.test(text)) heading = 'h3'
+    if (!META_LABEL_RE.test(text)) {
+      if (ratio >= 1.6) heading = 'h1'
+      else if (ratio >= 1.32) heading = 'h2'
+      else if (ratio >= 1.14 && text.length <= 60 && !/[。！？；]$/.test(text)) heading = 'h3'
+    }
 
     if (heading) {
       flushParagraph()
@@ -210,6 +265,14 @@ function buildHtml(lines: RawLine[]): string {
       continue
     }
 
+    // 目录条目（如“一、系统概述”“二、登录与账号”）正文同字号，单独成段避免连成一行
+    if (HEADING_NUMBER_RE.test(text) && text.length <= 50) {
+      flushParagraph()
+      flushList()
+      blocks.push({ type: 'p', text })
+      continue
+    }
+
     flushList()
 
     const gap = line.y - paragraphY
@@ -217,7 +280,7 @@ function buildHtml(lines: RawLine[]): string {
       paragraph.length > 0 &&
       paragraphPage === line.page &&
       gap > 0 &&
-      gap <= Math.max(paragraphHeight, line.height) * 1.6
+      gap <= Math.max(paragraphHeight, line.height) * 1.9
 
     if (sameParagraph) {
       paragraph = joinText(paragraph, text)
@@ -261,7 +324,13 @@ export async function parsePdfToHtml(
 
   onProgress?.(12, '正在加载 PDF 解析器...')
   const { getDocument, Util } = await loadPdfjs()
-  const loadingTask = getDocument({ data: new Uint8Array(buffer), isEvalSupported: false })
+  const loadingTask = getDocument({
+    data: new Uint8Array(buffer),
+    isEvalSupported: false,
+    cMapUrl: `${PDFJS_ASSET_BASE}cmaps/`,
+    cMapPacked: true,
+    standardFontDataUrl: `${PDFJS_ASSET_BASE}standard_fonts/`
+  })
   const pdf = await loadingTask.promise
 
   try {
@@ -346,14 +415,21 @@ export async function parsePdfToHtml(
     const cleaned = removeRepeatedLines(pageLines)
     const allLines = cleaned.flat()
     const textLength = allLines.reduce((sum, line) => sum + line.text.length, 0)
+
+    // 没有文字层：按页面图片展示，保证任何 PDF 都能正常使用
     if (textLength < 10) {
-      throw new Error('未从 PDF 中提取到文本，可能是扫描版 PDF。请上传可复制文字的 PDF，或先进行 OCR 处理。')
+      onProgress?.(92, '未提取到文字，正在生成页面图片...')
+      const html = await renderPagesToImageHtml(pdf, (percent, stage) => {
+        onProgress?.(92 + Math.round(percent * 0.07), stage)
+      })
+      onProgress?.(100, '已生成页面图片')
+      return { html, pageCount, title: metaTitle, textLength: 0, mode: 'image' }
     }
 
     onProgress?.(94, '正在生成 HTML 结构...')
     const html = buildHtml(allLines)
     onProgress?.(100, '解析完成')
-    return { html, pageCount, title: metaTitle, textLength }
+    return { html, pageCount, title: metaTitle, textLength, mode: 'text' }
   } finally {
     await pdf.destroy()
   }

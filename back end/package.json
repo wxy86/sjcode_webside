@@ -7,7 +7,9 @@
     "pnpm": ">=8.8.0"
   },
   "scripts": {
+    "predev": "node scripts/copy-pdfjs-assets.mjs",
     "dev": "vite --open",
+    "prebuild": "node scripts/copy-pdfjs-assets.mjs",
     "build": "vue-tsc --noEmit && vite build",
     "serve": "vite preview",
     "lint": "eslint",

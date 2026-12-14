@@ -225,6 +225,9 @@ VITE_DROP_CONSOLE = true
 建表 SQL：`migrations/20261214_create_help_documents.sql`（含 Storage bucket 与策略）。
 后台页面：`back end/src/views/help-center/index.vue`（上传 PDF → 自动解析 → 保存）；
 后台依赖：`pdfjs-dist`（浏览器端解析，按需加载）与 `back end/src/utils/pdf-to-html.ts`；
+PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm build` 前把 `pdfjs-dist` 的
+`cmaps` 与 `standard_fonts` 复制到 `public/pdfjs/`（中文 CID 字体 PDF 必须提供 CMap 才能提取文字）；
+无可提取文字的扫描件会自动按页面图片（JPEG）写入 `content_html`，保证任意 PDF 都能展示；
 数据访问：`back_end_api/help-documents.ts`；前台读取：`Front end/lib/help.ts`。
 
 ### 4.3 行级安全（RLS）

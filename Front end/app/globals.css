@@ -252,3 +252,37 @@
   font-weight: 600;
   color: hsl(var(--foreground));
 }
+.help-article ul,
+.help-article ol {
+  margin: 0.75rem 0;
+  padding-left: 1.5rem;
+}
+.help-article ul {
+  list-style: disc;
+}
+.help-article ol {
+  list-style: decimal;
+}
+.help-article img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1rem auto;
+  border: 1px solid hsl(var(--border) / 0.7);
+  border-radius: 8px;
+  background: #fff;
+}
+.help-article figure {
+  margin: 1.5rem 0;
+}
+.help-article figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  text-align: center;
+  color: hsl(var(--muted-foreground));
+}
+.help-article em {
+  font-style: normal;
+  font-size: 0.8125rem;
+  color: hsl(var(--muted-foreground));
+}

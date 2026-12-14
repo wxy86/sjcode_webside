@@ -7,7 +7,7 @@
         <div class="help-header-main">
           <h2 class="help-page-title">帮助文档管理</h2>
           <p class="help-page-desc">
-            上传 PDF 文档后自动解析为 HTML，保存后展示在前台帮助中心；支持预览、编辑与上下架。
+            上传 PDF 文档后自动解析为 HTML，保存后展示在前台帮助中心；文字型 PDF 解析为文字，扫描件自动转为页面图片，支持预览、编辑与上下架。
           </p>
         </div>
         <ElButton type="primary" class="add-btn" @click="handleAdd" v-ripple>
@@ -635,11 +635,21 @@
         formData.title = result.title || file.name.replace(/\.pdf$/i, '')
       }
       if (!formData.summary.trim()) {
-        formData.summary = buildSummary(result.html)
+        formData.summary =
+          result.mode === 'image'
+            ? `扫描版文档，共 ${result.pageCount} 页，以图片形式展示`
+            : buildSummary(result.html)
       }
       parsePercent.value = 100
-      parseStage.value = `解析完成，共 ${result.pageCount} 页`
-      ElMessage.success(`PDF 解析完成，共提取 ${result.textLength} 个字符`)
+      if (result.mode === 'image') {
+        parseStage.value = `已生成页面图片，共 ${result.pageCount} 页`
+        ElMessage.success(`PDF 未提取到文字，已按页面图片生成，共 ${result.pageCount} 页`)
+      } else {
+        parseStage.value = `解析完成，共 ${result.pageCount} 页`
+        ElMessage.success(
+          `PDF 解析完成，共 ${result.pageCount} 页，提取 ${result.textLength} 个字符`
+        )
+      }
       options.onSuccess?.({ url })
     } catch (e: any) {
       console.error(e)

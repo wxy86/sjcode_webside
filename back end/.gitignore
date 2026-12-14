@@ -9,3 +9,6 @@ dist-ssr
 src/types/import/auto-imports.d.ts
 src/types/import/components.d.ts
 .auto-import.json
+
+# PDF.js 静态资源（由 scripts/copy-pdfjs-assets.mjs 生成）
+public/pdfjs
