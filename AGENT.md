@@ -80,6 +80,7 @@ wb/                                ← Git 仓库根（.git 在这里）
 │       │   ├── news/              ← 新闻列表、发布
 │       │   ├── article/           ← 文章列表、详情、评论、发布
 │       │   ├── product/           ← 产品管理（content-edit.vue）
+│       │   ├── help-center/       ← 帮助文档（index.vue 列表 / content-edit.vue 富文本正文）
 │       │   ├── template/banners/  ← 轮播图管理
 │       │   ├── system/            ← 用户、角色、菜单、品牌
 │       │   ├── contact/           ← 留言
@@ -227,8 +228,13 @@ VITE_DROP_CONSOLE = true
 建表 SQL：`migrations/20261214_create_help_documents.sql`（含 Storage bucket 与策略）；
 已有库补字段：`migrations/20261214_add_help_toc.sql`（`toc` 与 `page_count`）。
 后台页面：`back end/src/views/help-center/index.vue`（上传 PDF → 自动解析 → 保存）；
-正文编辑弹窗分「正文内容」与「目录」两块：正文支持预览 / HTML 源码切换，
-目录可改标题（同步正文标题）、改 H1–H3 层级（同步标签）、排序、删除与从正文重新提取；
+`编辑` 弹窗只维护产品、标题、摘要、PDF、排序与上下架，不编辑正文；
+`正文编辑` 为独立整页富文本编辑器：`back end/src/views/help-center/content-edit.vue`，
+路由 `/help-center/content-edit?id=...`，使用 `ArtWangEditor` 直接编辑正文，右侧「目录」可改标题
+（同步正文标题）、改 H1–H3 层级（同步标签）、排序、删除、添加与从正文重新提取；
+WangEditor 不保留标题上的 `id`，保存时按标题文档顺序重新写入 `help-sec-N` 锚点，目录再按锚点回填；
+WangEditor 也不识别 `<figure>`，打开扫描件正文时会先把 `figure > img + figcaption` 转成
+`<p><img /></p><p>图注</p>`，避免保存后页面图片丢失；
 后台依赖：`pdfjs-dist`（浏览器端解析，按需加载）与 `back end/src/utils/pdf-to-html.ts`；
 PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm build` 前把 `pdfjs-dist` 的
 `cmaps` 与 `standard_fonts` 复制到 `public/pdfjs/`（中文 CID 字体 PDF 必须提供 CMap 才能提取文字）；

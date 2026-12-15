@@ -20,6 +20,17 @@ export const helpCenterRoutes: AppRouteRecord = {
         isHide: true,
         keepAlive: true
       }
+    },
+    {
+      path: 'content-edit',
+      name: 'HelpCenterContentEdit',
+      component: '/help-center/content-edit',
+      meta: {
+        title: '正文编辑',
+        icon: 'ri:file-edit-line',
+        isHide: true,
+        keepAlive: false
+      }
     }
   ]
 }
