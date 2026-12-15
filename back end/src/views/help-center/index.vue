@@ -217,9 +217,30 @@
           <ElSwitch v-model="formData.is_published" active-text="展示" inactive-text="下架" />
         </ElFormItem>
 
-        <ElFormItem v-if="formData.content_html" label="正文内容">
-          <div class="content-hint">
-            正文已解析为 HTML。保存后可在列表点击「正文编辑」进入富文本编辑器，分别编辑正文与目录。
+        <ElFormItem label="正文内容">
+          <div class="content-preview">
+            <div class="content-preview-bar">
+              <span v-if="formData.content_html">
+                已解析 {{ formData.page_count || 0 }} 页 · 目录 {{ formData.toc?.length || 0 }} 条
+              </span>
+              <span v-else>尚未解析正文</span>
+              <ElButton
+                v-if="editingId && formData.content_html"
+                link
+                type="primary"
+                @click="openContentEditor"
+              >
+                正文编辑
+              </ElButton>
+            </div>
+            <div
+              v-if="formData.content_html"
+              class="html-preview content-preview-body"
+              v-html="formData.content_html"
+            ></div>
+            <div v-else class="content-hint">
+              上传 PDF 后会自动解析为正文，解析结果（含扫描件页面图片）会显示在这里。
+            </div>
           </div>
         </ElFormItem>
       </ElForm>
@@ -671,6 +692,14 @@
     router.push({ path: '/help-center/content-edit', query: { id: row.id } })
   }
 
+  /** 从编辑弹窗直接进入正文编辑 */
+  const openContentEditor = () => {
+    if (!editingId.value) return
+    const id = editingId.value
+    dialogVisible.value = false
+    router.push({ path: '/help-center/content-edit', query: { id } })
+  }
+
   /** 保存 */
   const handleSubmit = async () => {
     if (!formRef.value) return
@@ -891,6 +920,29 @@
     background: var(--el-fill-color-lighter);
     border: 1px dashed var(--el-border-color);
     border-radius: 6px;
+  }
+
+  .content-preview {
+    width: 100%;
+  }
+
+  .content-preview-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  .content-preview-body {
+    max-height: 320px;
+    padding: 12px 16px;
+    font-size: 13px;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
+    background: #fff;
   }
 
   .form-grid {
