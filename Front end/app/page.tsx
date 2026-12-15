@@ -19,44 +19,11 @@ import {
 import Link from "next/link";
 import { HomeHero } from "@/components/home-hero";
 import { ServiceCard, ServicesGrid } from "@/components/ui/service-card";
-import { ProjectCard } from "@/components/ui/project-card";
+import { ProductsFeatured } from "@/components/products-featured";
 import { CTASection } from "@/components/ui/cta-section";
 import { NewsSection } from "@/components/news/news-section";
 
 export default function Home() {
-  // 首页产品（4个精选）
-  const featuredProducts = [
-    {
-      title: "教务管理系统",
-      description: "教务系统通常都是院校教学信息化的核心系统，无论是教学计划、排课、考试、成绩管理等教学活动都离不开教务系统。",
-      icon: <GraduationCap className="h-6 w-6" />,
-      image: "https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=80",
-      tags: ["排课", "考务", "成绩", "评价"],
-      href: "/products/academic-affairs"
-    },
-    {
-      title: "院长助手",
-      description: "该系统通过对其它各子系统的数据采集，通过数据分析比对，得出相对客观的关于学院运行状况的评价数据，管理者通过这些数据直观了解学校运行情况。",
-      icon: <BarChart3 className="h-6 w-6" />,
-      image: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80",
-      tags: ["数据分析", "统计", "学院概况"]
-    },
-    {
-      title: "实习易",
-      description: "该系统为实习的全过程管理所设计，注重实习过程可回溯、实习结果可统计。通过企业端、教师端和学生端三个手机端，实现实习生在实习单位的全面实时管理。",
-      icon: <Briefcase className="h-6 w-6" />,
-      image: "https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1200&q=80",
-      tags: ["实习管理", "过程管理", "统计"]
-    },
-    {
-      title: "德育系统",
-      description: "该系统主要为教师与管理者更好的对在校学生的在校表现情况进行管控而设计。通过设置加分减分指标，实现学生德育评价的全过程数字化管理和科学化评价。",
-      icon: <Users className="h-6 w-6" />,
-      image: "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=1200&q=80",
-      tags: ["德育评价", "学生管理", "考核"]
-    }
-  ];
-
   // 我们的服务（4项）
   const services = [
     {
@@ -133,18 +100,7 @@ export default function Home() {
               职业教育数字化系列产品，全面覆盖院校教学与管理各个环节
             </p>
           </div>
-          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-2">
-            {featuredProducts.map((product, index) => (
-              <ProjectCard
-                key={index}
-                title={product.title}
-                description={product.description}
-                image={product.image}
-                tags={product.tags}
-                demoUrl={product.href}
-              />
-            ))}
-          </div>
+          <ProductsFeatured />
           <div className="mt-12 text-center">
             <Button variant="outline" size="lg" asChild>
               <Link href="/products">

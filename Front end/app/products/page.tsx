@@ -1,19 +1,38 @@
+﻿'use client';
+
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Users, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
-import { products as allProducts } from '@/lib/products';
+import { fetchProducts, formatProductDate, type Product } from '@/lib/products';
 
 export default function ProductsPage() {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchProducts()
+      .then((data) => {
+        if (mounted) setProducts(data);
+      })
+      .catch((e) => console.error('加载产品失败:', e))
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   return (
     <div className="flex flex-col">
       {/* Hero Section */}
       <section className="relative h-[33vh] min-h-[260px] flex items-center overflow-hidden">
-        {/* 背景图片 */}
         <div
           className="absolute inset-0 bg-cover bg-center -z-20"
           style={{ backgroundImage: "url('/images/jiaoshi.jpg')" }}
         />
-        {/* 黑色压暗 + 底部渐变 */}
         <div className="absolute inset-0 bg-black/[0.35] -z-10" />
         <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/50 to-transparent -z-10" />
 
@@ -33,53 +52,83 @@ export default function ProductsPage() {
       {/* 产品网格 */}
       <section className="py-16 bg-muted/20">
         <div className="container mx-auto px-4">
-          <div className="grid gap-8 md:grid-cols-2">
-            {allProducts.map((product) => (
-              <Link
-                key={product.slug}
-                href={`/products/${product.slug}`}
-                className="group overflow-hidden rounded-2xl border border-border/70 bg-background transition-all duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-xl hover:shadow-primary/10"
-              >
-                <div className="relative h-52 overflow-hidden">
-                  <img
-                    src={product.image}
-                    alt={product.title}
-                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-black/0 to-black/0" />
-                  <span className="absolute bottom-3 left-4 rounded-full bg-slate-950/40 px-3 py-1 text-xs font-medium text-white/90 backdrop-blur-sm">
-                    产品编号 {product.code}
-                  </span>
+          {loading ? (
+            <div className="grid gap-8 md:grid-cols-2">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="overflow-hidden rounded-2xl border bg-background">
+                  <div className="h-52 animate-pulse bg-muted" />
+                  <div className="space-y-3 p-6">
+                    <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
+                    <div className="h-4 w-full animate-pulse rounded bg-muted" />
+                    <div className="h-4 w-5/6 animate-pulse rounded bg-muted" />
+                  </div>
                 </div>
-
-                <div className="p-6 md:p-8">
-                  <div className="flex flex-wrap gap-2 mb-4">
-                    {product.tags.map((tag, i) => (
-                      <span 
-                        key={i}
-                        className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary"
-                      >
-                        {tag}
+              ))}
+            </div>
+          ) : products.length === 0 ? (
+            <div className="py-16 text-center text-muted-foreground">暂无产品</div>
+          ) : (
+            <div className="grid gap-8 md:grid-cols-2">
+              {products.map((product) => (
+                <Link
+                  key={product.id}
+                  href={`/products/detail?slug=${encodeURIComponent(product.slug)}`}
+                  className="group overflow-hidden rounded-2xl border border-border/70 bg-background transition-all duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-xl hover:shadow-primary/10"
+                >
+                  <div className="relative h-52 overflow-hidden bg-muted">
+                    {product.image_url ? (
+                      <img
+                        src={product.image_url}
+                        alt={product.title}
+                        className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-muted-foreground">暂无图片</div>
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-black/0 to-black/0" />
+                    {product.code && (
+                      <span className="absolute bottom-3 left-4 rounded-full bg-slate-950/40 px-3 py-1 text-xs font-medium text-white/90 backdrop-blur-sm">
+                        产品编号 {product.code}
                       </span>
-                    ))}
+                    )}
                   </div>
-                  <h2 className="text-xl font-bold mb-3 group-hover:text-primary transition-colors">
-                    {product.title}
-                  </h2>
-                  <p className="text-muted-foreground text-sm leading-relaxed mb-5 line-clamp-3">
-                    {product.description}
-                  </p>
-                  <div className="flex items-center justify-between pt-4 border-t">
-                    <span className="text-xs text-muted-foreground">发布时间：{product.date}</span>
-                    <span className="inline-flex items-center rounded-md border px-3 py-1.5 text-sm font-medium transition-colors group-hover:border-primary group-hover:text-primary">
-                      查看详情
-                      <ArrowRight className="ml-1 h-4 w-4" />
-                    </span>
+
+                  <div className="p-6 md:p-8">
+                    <div className="flex flex-wrap gap-2 mb-4">
+                      {(product.tags || []).map((tag, i) => (
+                        <span
+                          key={i}
+                          className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                    <h2 className="text-xl font-bold mb-3 group-hover:text-primary transition-colors">
+                      {product.title}
+                    </h2>
+                    {product.subtitle && (
+                      <p className="mb-3 text-sm font-medium text-primary/80">
+                        {product.subtitle}
+                      </p>
+                    )}
+                    <p className="text-muted-foreground text-sm leading-relaxed mb-5 line-clamp-3">
+                      {product.description}
+                    </p>
+                    <div className="flex items-center justify-between pt-4 border-t">
+                      <span className="text-xs text-muted-foreground">
+                        {product.published_at ? `发布时间：${formatProductDate(product.published_at)}` : ''}
+                      </span>
+                      <span className="inline-flex items-center rounded-md border px-3 py-1.5 text-sm font-medium transition-colors group-hover:border-primary group-hover:text-primary">
+                        查看详情
+                        <ArrowRight className="ml-1 h-4 w-4" />
+                      </span>
+                    </div>
                   </div>
-                </div>
-              </Link>
-            ))}
-          </div>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
