@@ -242,6 +242,22 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 数据访问：`back_end_api/help-documents.ts`；前台读取：`Front end/lib/help.ts`（优先使用 `toc`，
 旧数据无目录时按 H2/H3 自动生成）。
 
+#### `public.contact_settings` — 联系信息（单行配置）
+
+| 列 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `id` | text **PK** | `'default'` | 固定单行 |
+| `address` | text | `''` | 地址 |
+| `business_hours` | text | `''` | 咨询时间（可多行，前台原样换行展示） |
+| `email` | text | `''` | 邮件地址 |
+| `phone` | text | `''` | 联系电话 |
+| `updated_at` | timestamptz | `now()` | 最后更新时间 |
+
+建表 SQL：`migrations/20261215_create_contact_settings.sql`（含默认值，与前台原展示一致）。
+后台页面：`back end/src/views/contact/index.vue` 顶部「联系信息」卡片（地址 / 咨询时间 / 邮件地址 / 联系电话 + 保存 / 恢复）；
+数据访问：`back_end_api/contact-settings.ts`（`fetchContactSettings` / `saveContactSettings`）；
+前台读取：`Front end/lib/contact-settings.ts`，`Front end/app/contact/page.tsx` 四张卡片按此渲染，读不到时回退默认值。
+
 ### 4.3 行级安全（RLS）
 
 业务表 **RLS 均已开启**，策略如下：
@@ -264,6 +280,10 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 | help_documents | `help_documents_admin_insert` | INSERT | `true` | public |
 | help_documents | `help_documents_admin_update` | UPDATE | `true` | public |
 | help_documents | `help_documents_admin_delete` | DELETE | `true` | public |
+| contact_settings | `contact_settings_public_read` | SELECT | `true` | public |
+| contact_settings | `contact_settings_admin_insert` | INSERT | `true` | public |
+| contact_settings | `contact_settings_admin_update` | UPDATE | `true` | public |
+| contact_settings | `contact_settings_admin_delete` | DELETE | `true` | public |
 
 > 🚨 **已知安全风险（待修复）**：`*_admin_*` 策略的条件是字面量 `true`，且角色为 `public`，意味着**任何拿到 anon key 的匿名访客都可以增删改 `news` 和 `banners`**。
 > 修复方向：给这些策略加上角色限制（例如限定为 `authenticated`），或改用 `auth.uid() IS NOT NULL` / 自定义 admin 判定函数；同时后台管理应接入 Supabase Auth 而非 Mock 登录。
@@ -289,6 +309,7 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 | 产品 | `Front end/lib/products.ts`（**静态数组，10 条**） | 改代码而非改数据库 | 有 `getProduct(slug)` |
 | 产品分类 | 后台产品表单下拉 / 分类管理页 | 后台「系统管理 → 产品分类」 | 表不存在时自动降级为本机 localStorage |
 | 帮助文档 | `Front end/lib/help.ts`（只取 `is_published = true`） | 后台「帮助」上传 PDF → 解析 → `help_documents` | 前台按产品分组、按 `sort_order` 排序；正文直接渲染 `content_html` |
+| 联系信息 | `Front end/lib/contact-settings.ts`（地址 / 咨询时间 / 邮件 / 电话，失败回退默认值） | 后台「联系管理 → 联系信息」保存 → `contact_settings` | 单行配置 `id = 'default'`，前台「联系我们」四张卡片展示 |
 | 用户/登录 | localStorage（前台）+ Mock API（后台） | — | 无数据库表 |
 
 ### 4.6 修改数据库时的规则

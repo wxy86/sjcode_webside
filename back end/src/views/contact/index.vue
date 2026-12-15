@@ -1,10 +1,65 @@
 <!-- 联系管理页面 -->
 <template>
   <div class="contact-page art-full-height">
+    <!-- 联系信息（地址 / 咨询时间 / 邮件地址 / 联系电话） -->
+    <ElCard class="art-table-card">
+      <div class="contact-page-header">
+        <h2 class="contact-page-title">联系信息</h2>
+        <p class="contact-page-desc">维护前台「联系我们」页面展示的地址、咨询时间、邮件与电话。</p>
+
+        <ElForm label-width="90px" class="contact-info-form" @submit.prevent>
+          <ElFormItem label="地址">
+            <ElInput
+              v-model="contactForm.address"
+              type="textarea"
+              :rows="2"
+              maxlength="300"
+              show-word-limit
+              placeholder="请输入地址"
+            />
+          </ElFormItem>
+
+          <ElFormItem label="咨询时间">
+            <div class="field-wrap">
+              <ElInput
+                v-model="contactForm.business_hours"
+                type="textarea"
+                :rows="2"
+                maxlength="200"
+                show-word-limit
+                placeholder="请输入咨询时间"
+              />
+              <div class="field-hint">可填多行，前台按原样换行展示</div>
+            </div>
+          </ElFormItem>
+
+          <ElFormItem label="邮件地址">
+            <ElInput v-model="contactForm.email" maxlength="100" placeholder="请输入邮件地址" />
+          </ElFormItem>
+
+          <ElFormItem label="联系电话">
+            <ElInput v-model="contactForm.phone" maxlength="40" placeholder="请输入联系电话" />
+          </ElFormItem>
+
+          <ElFormItem label-width="0">
+            <div class="contact-info-actions">
+              <ElButton type="primary" :loading="contactSaving" @click="handleSaveContact">
+                保存
+              </ElButton>
+              <ElButton :disabled="contactSaving" @click="handleResetContact">恢复</ElButton>
+              <span v-if="contactUpdatedAt" class="updated-at">
+                最后更新：{{ formatDateTime(contactUpdatedAt) }}
+              </span>
+            </div>
+          </ElFormItem>
+        </ElForm>
+      </div>
+    </ElCard>
+
     <ElCard class="art-table-card">
       <!-- 页面标题与查询区 -->
       <div class="contact-page-header">
-        <h2 class="contact-page-title">联系管理</h2>
+        <h2 class="contact-page-title">留言记录</h2>
         <p class="contact-page-desc">维护前台联系表单提交的留言记录。</p>
         <div class="contact-search-row">
           <span class="search-label">姓名</span>
@@ -43,7 +98,7 @@
         v-model:columns="columns"
         :loading="loading"
         layout="refresh,size,fullscreen,columns,settings"
-        @refresh="refreshData"
+        @refresh="loadData"
       />
 
       <ArtTable
@@ -61,7 +116,11 @@
         </template>
 
         <template #operation="{ row }">
-          <ElDropdown trigger="hover" placement="bottom-end" @command="(cmd) => handleCommand(cmd, row)">
+          <ElDropdown
+            trigger="hover"
+            placement="bottom-end"
+            @command="(cmd) => handleCommand(cmd, row)"
+          >
             <ElButton class="more-btn" text>
               <ArtSvgIcon icon="ri:more-2-line" />
             </ElButton>
@@ -80,11 +139,14 @@
       </ArtTable>
     </ElCard>
 
-    <!-- 新增/编辑弹窗 -->
+    <!-- 编辑弹窗 -->
     <ElDialog v-model="dialogVisible" :title="dialogTitle" width="560px" @close="handleDialogClose">
       <ElForm ref="formRef" :model="formData" :rules="formRules" label-width="90px">
         <ElFormItem label="姓名" prop="name">
           <ElInput v-model="formData.name" placeholder="请输入姓名" />
+        </ElFormItem>
+        <ElFormItem label="单位/院校" prop="organization">
+          <ElInput v-model="formData.organization" placeholder="请输入单位或院校名称" />
         </ElFormItem>
         <ElFormItem label="邮箱" prop="email">
           <ElInput v-model="formData.email" placeholder="请输入邮箱" />
@@ -94,11 +156,12 @@
         </ElFormItem>
         <ElFormItem label="咨询类型" prop="demandType">
           <ElSelect v-model="formData.demandType" placeholder="请选择咨询类型" style="width: 100%">
-            <ElOption label="产品咨询" value="产品咨询" />
-            <ElOption label="商务合作" value="商务合作" />
-            <ElOption label="技术支持" value="技术支持" />
-            <ElOption label="定制开发" value="定制开发" />
-            <ElOption label="其他" value="其他" />
+            <ElOption
+              v-for="item in demandTypeOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
           </ElSelect>
         </ElFormItem>
         <ElFormItem label="需求描述" prop="message">
@@ -107,35 +170,76 @@
             type="textarea"
             :rows="4"
             placeholder="请输入需求描述"
-            maxlength="200"
+            maxlength="2000"
             show-word-limit
           />
         </ElFormItem>
       </ElForm>
       <template #footer>
         <ElButton @click="dialogVisible = false">取消</ElButton>
-        <ElButton type="primary" @click="handleSubmit">确定</ElButton>
+        <ElButton type="primary" :loading="saving" @click="handleSubmit">确定</ElButton>
       </template>
     </ElDialog>
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, reactive, computed } from 'vue'
+  import { ref, reactive, computed, watch, onMounted } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import type { FormInstance } from 'element-plus'
+  import type { FormInstance, FormRules } from 'element-plus'
   import type { ColumnOption } from '@/types'
+  import { fetchMessages, updateMessage, deleteMessage, type MessageRow } from '@/api/messages'
+  import {
+    fetchContactSettings,
+    saveContactSettings,
+    DEFAULT_CONTACT
+  } from '@/api/contact-settings'
 
   defineOptions({ name: 'Contact' })
 
-  /** 咨询提交记录 */
-  const allRecords = ref<any[]>(generateRecords())
+  /** 咨询类型选项 */
+  const demandTypeOptions = [
+    { label: '产品咨询', value: '产品咨询' },
+    { label: '定制开发', value: '定制开发' },
+    { label: '商务合作', value: '商务合作' },
+    { label: '培训申请', value: '培训申请' },
+    { label: '技术支持', value: '技术支持' },
+    { label: '其他', value: '其他' }
+  ]
+
+  /** 兼容早期前台提交的英文类型值 */
+  const demandTypeCodeMap: Record<string, string> = {
+    product: '产品咨询',
+    custom: '定制开发',
+    cooperation: '商务合作',
+    training: '培训申请',
+    support: '技术支持',
+    '技术支持 / 运维': '技术支持',
+    other: '其他'
+  }
+
+  const normalizeDemandType = (value?: string | null) => {
+    if (!value) return '其他'
+    return demandTypeCodeMap[value] || value
+  }
+
+  /** 格式化提交时间 */
+  const formatDateTime = (value?: string | null) => {
+    if (!value) return ''
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return value
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+  }
+
+  const allRecords = ref<MessageRow[]>([])
   const loading = ref(false)
+  const saving = ref(false)
 
   const pagination = ref({
     current: 1,
     size: 10,
-    total: allRecords.value.length
+    total: 0
   })
 
   /** 查询条件 */
@@ -174,7 +278,7 @@
     {
       prop: 'phone',
       label: '联系电话',
-      width: 120
+      width: 130
     },
     {
       prop: 'message',
@@ -185,7 +289,7 @@
     {
       prop: 'demandType',
       label: '咨询类型',
-      width: 90,
+      width: 100,
       align: 'center',
       useSlot: true,
       slotName: 'demandType'
@@ -207,12 +311,21 @@
     }
   ]
 
+  /** 转换成表格展示数据 */
+  const records = computed(() =>
+    allRecords.value.map((row) => ({
+      ...row,
+      demandType: normalizeDemandType(row.demand_type),
+      submitTime: formatDateTime(row.created_at)
+    }))
+  )
+
   const filteredRecords = computed(() => {
     const { name, email, phone } = appliedFilters
-    return allRecords.value.filter((r) => {
-      if (name && !r.name.includes(name)) return false
-      if (email && !r.email.toLowerCase().includes(email.toLowerCase())) return false
-      if (phone && !r.phone.includes(phone)) return false
+    return records.value.filter((r) => {
+      if (name && !(r.name || '').includes(name)) return false
+      if (email && !(r.email || '').toLowerCase().includes(email.toLowerCase())) return false
+      if (phone && !(r.phone || '').includes(phone)) return false
       return true
     })
   })
@@ -223,13 +336,90 @@
     return filteredRecords.value.slice(start, start + size)
   })
 
+  watch(
+    () => filteredRecords.value.length,
+    (total) => {
+      pagination.value.total = total
+      const maxPage = Math.max(1, Math.ceil(total / pagination.value.size))
+      if (pagination.value.current > maxPage) {
+        pagination.value.current = maxPage
+      }
+    },
+    { immediate: true }
+  )
+
+  /** 联系信息（地址 / 咨询时间 / 邮件地址 / 联系电话） */
+  const contactForm = reactive({
+    address: DEFAULT_CONTACT.address,
+    business_hours: DEFAULT_CONTACT.business_hours,
+    email: DEFAULT_CONTACT.email,
+    phone: DEFAULT_CONTACT.phone
+  })
+  const contactSaving = ref(false)
+  const contactUpdatedAt = ref('')
+
+  /** 加载联系信息 */
+  const loadContactSettings = async () => {
+    try {
+      const data = await fetchContactSettings()
+      Object.assign(contactForm, {
+        address: data.address,
+        business_hours: data.business_hours,
+        email: data.email,
+        phone: data.phone
+      })
+      contactUpdatedAt.value = data.updated_at || ''
+    } catch (e: any) {
+      console.error(e)
+      ElMessage.error(e?.message || '加载联系信息失败')
+    }
+  }
+
+  /** 保存联系信息 */
+  const handleSaveContact = async () => {
+    contactSaving.value = true
+    try {
+      const saved = await saveContactSettings(contactForm)
+      contactUpdatedAt.value = saved.updated_at || new Date().toISOString()
+      ElMessage.success('联系信息已保存，前台「联系我们」立即生效')
+    } catch (e: any) {
+      console.error(e)
+      ElMessage.error(e?.message || '保存失败')
+    } finally {
+      contactSaving.value = false
+    }
+  }
+
+  /** 恢复：丢弃本地修改，重新读取已保存的联系信息 */
+  const handleResetContact = async () => {
+    contactSaving.value = true
+    try {
+      await loadContactSettings()
+      ElMessage.success('已恢复为上次保存的内容')
+    } finally {
+      contactSaving.value = false
+    }
+  }
+
+  /** 加载留言列表 */
+  const loadData = async () => {
+    loading.value = true
+    try {
+      allRecords.value = await fetchMessages()
+    } catch (e: any) {
+      console.error(e)
+      ElMessage.error(e?.message || '加载留言列表失败')
+    } finally {
+      loading.value = false
+    }
+  }
+
   /** 查询 */
   const handleQuery = () => {
     appliedFilters.name = searchForm.name.trim()
     appliedFilters.email = searchForm.email.trim()
     appliedFilters.phone = searchForm.phone.trim()
     pagination.value.current = 1
-    pagination.value.total = filteredRecords.value.length
   }
 
   /** 重置 */
@@ -249,32 +439,22 @@
     pagination.value.current = val
   }
 
-  const refreshData = () => {
-    loading.value = true
-    setTimeout(() => {
-      allRecords.value = generateRecords()
-      pagination.value.total = filteredRecords.value.length
-      pagination.value.current = 1
-      loading.value = false
-    }, 500)
-  }
-
   /** 弹窗状态 */
   const dialogVisible = ref(false)
-  const dialogTitle = ref('新增留言')
-  const isEdit = ref(false)
+  const dialogTitle = ref('编辑留言')
   const formRef = ref<FormInstance>()
 
   const formData = reactive({
-    id: 0,
+    id: '',
     name: '',
+    organization: '',
     email: '',
     phone: '',
     demandType: '',
     message: ''
   })
 
-  const formRules = {
+  const formRules: FormRules = {
     name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
     email: [
       { required: true, message: '请输入邮箱', trigger: 'blur' },
@@ -286,8 +466,9 @@
   }
 
   const resetForm = () => {
-    formData.id = 0
+    formData.id = ''
     formData.name = ''
+    formData.organization = ''
     formData.email = ''
     formData.phone = ''
     formData.demandType = ''
@@ -295,17 +476,18 @@
   }
 
   const handleEdit = (row: any) => {
-    isEdit.value = true
     dialogTitle.value = '编辑留言'
     Object.assign(formData, {
       id: row.id,
-      name: row.name,
-      email: row.email,
-      phone: row.phone,
-      demandType: row.demandType,
-      message: row.message
+      name: row.name || '',
+      organization: row.organization || '',
+      email: row.email || '',
+      phone: row.phone || '',
+      demandType: normalizeDemandType(row.demand_type),
+      message: row.message || ''
     })
     dialogVisible.value = true
+    formRef.value?.clearValidate()
   }
 
   const handleCommand = (cmd: string, row: any) => {
@@ -316,45 +498,49 @@
     }
   }
 
-  const handleDelete = (row: any) => {
-    ElMessageBox.confirm(`确定要删除「${row.name}」的留言吗？`, '提示', {
-      type: 'warning'
-    })
-      .then(() => {
-        allRecords.value = allRecords.value.filter((r) => r.id !== row.id)
-        pagination.value.total = filteredRecords.value.length
-        ElMessage.success('删除成功')
+  const handleDelete = async (row: any) => {
+    try {
+      await ElMessageBox.confirm(`确定要删除「${row.name}」的留言吗？`, '提示', {
+        type: 'warning',
+        confirmButtonText: '删除',
+        cancelButtonText: '取消'
       })
-      .catch(() => {})
+      await deleteMessage(row.id)
+      ElMessage.success('删除成功')
+      if (tableData.value.length === 1 && pagination.value.current > 1) {
+        pagination.value.current -= 1
+      }
+      await loadData()
+    } catch (e: any) {
+      if (e === 'cancel' || e === 'close') return
+      console.error(e)
+      ElMessage.error(e?.message || '删除失败')
+    }
   }
 
   const handleSubmit = async () => {
-    if (!formRef.value) return
-    await formRef.value.validate((valid) => {
-      if (!valid) return
-      if (isEdit.value) {
-        const idx = allRecords.value.findIndex((r) => r.id === formData.id)
-        if (idx !== -1) {
-          allRecords.value[idx] = { ...allRecords.value[idx], ...formData }
-        }
-        ElMessage.success('编辑成功')
-      } else {
-        const newId = Math.max(...allRecords.value.map((r) => r.id), 0) + 1
-        allRecords.value.unshift({
-          id: newId,
-          name: formData.name,
-          email: formData.email,
-          phone: formData.phone,
-          demandType: formData.demandType,
-          message: formData.message,
-          submitTime: formatNow()
-        })
-        pagination.value.total = filteredRecords.value.length
-        ElMessage.success('新增成功')
-      }
-      pagination.value.total = filteredRecords.value.length
+    if (!formRef.value || !formData.id) return
+    const valid = await formRef.value.validate().catch(() => false)
+    if (!valid) return
+    saving.value = true
+    try {
+      await updateMessage(formData.id, {
+        name: formData.name,
+        organization: formData.organization,
+        phone: formData.phone,
+        email: formData.email,
+        demand_type: formData.demandType,
+        message: formData.message
+      })
+      ElMessage.success('保存成功')
       dialogVisible.value = false
-    })
+      await loadData()
+    } catch (e: any) {
+      console.error(e)
+      ElMessage.error(e?.message || '保存失败')
+    } finally {
+      saving.value = false
+    }
   }
 
   const handleDialogClose = () => {
@@ -362,89 +548,61 @@
     resetForm()
   }
 
-  const formatNow = () => {
-    const d = new Date()
-    const pad = (n: number) => String(n).padStart(2, '0')
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-  }
-
-  const demandTagType = (type: string) => {
-    const types: Record<string, string> = {
+  type TagType = 'primary' | 'success' | 'warning' | 'info' | 'danger'
+  const demandTagType = (type: string): TagType | undefined => {
+    const types: Record<string, TagType> = {
       产品咨询: 'primary',
       商务合作: 'success',
       技术支持: 'warning',
       定制开发: 'danger',
+      培训申请: 'primary',
       其他: 'info'
     }
-    return types[type] || ''
+    return types[type]
   }
 
-  /** 生成留言记录 */
-  function generateRecords() {
-    const base = [
-      {
-        name: '张同学',
-        email: 'zhang@example.com',
-        phone: '138****1234',
-        message: '想咨询产品定制流程',
-        demandType: '产品咨询',
-        submitTime: '2026-09-12 10:30'
-      },
-      {
-        name: '王老师',
-        email: 'wang@example.com',
-        phone: '139****5678',
-        message: '希望上门演示系统',
-        demandType: '产品咨询',
-        submitTime: '2026-09-15 14:20'
-      },
-      {
-        name: '刘总',
-        email: 'liu@example.com',
-        phone: '136****9012',
-        message: '需要商务合作',
-        demandType: '商务合作',
-        submitTime: '2026-09-20 09:15'
-      }
-    ]
-
-    const names = ['李芳', '王强', '赵敏', '陈伟', '刘洋', '杨静', '黄磊', '周婷', '吴杰', '孙丽', '郑凯', '冯雪']
-    const demandTypes = ['产品咨询', '商务合作', '技术支持', '定制开发', '其他']
-    const messages = [
-      '我们学校计划采购教务系统，想了解功能模块和报价方案。',
-      '需要定制开发学生实习管理系统，具体需求可否面谈？',
-      '系统使用中遇到成绩录入问题，希望技术支持协助解决。',
-      '对班牌系统很感兴趣，想了解部署方式和设备要求。',
-      '希望定制人力资源系统的绩效管理模块，有特殊考核需求。',
-      '报修系统使用一段时间了，想升级到最新版本。',
-      '德育系统需要增加自定义加减分指标，是否可以定制？',
-      '院长助手数据分析报表想增加自定义维度。',
-      '课程档案系统导入导出功能操作不太熟练，需要培训。',
-      '想了解实习易企业端的功能和使用方式。',
-      '想预约产品演示，请安排顾问联系我们。',
-      '咨询私有化部署方案与实施周期。'
-    ]
-    const times = [
-      '2026-09-22 11:05', '2026-09-23 16:40', '2026-09-24 09:20',
-      '2026-09-25 15:10', '2026-09-26 10:45', '2026-09-27 14:05',
-      '2026-09-28 09:50', '2026-09-29 17:25', '2026-09-30 08:35',
-      '2026-10-08 13:15', '2026-10-09 10:10', '2026-10-10 16:55'
-    ]
-
-    const others = names.map((name, i) => ({
-      name,
-      email: `user${i + 4}@school.edu.cn`,
-      phone: `1${['38', '39', '35', '36', '37'][i % 5]}****${String(1000 + i * 37).slice(-4)}`,
-      message: messages[i % messages.length],
-      demandType: demandTypes[i % demandTypes.length],
-      submitTime: times[i % times.length]
-    }))
-
-    return [...base, ...others].map((item, i) => ({ id: i + 1, ...item }))
-  }
+  onMounted(() => {
+    loadData()
+    loadContactSettings()
+  })
 </script>
 
 <style lang="scss" scoped>
+  /* 页面整体：联系信息 + 留言记录 两张卡片，竖向排列并可滚动 */
+  .contact-page {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+  }
+
+  /* 联系信息表单 */
+  .contact-info-form {
+    max-width: 860px;
+  }
+
+  .field-wrap {
+    width: 100%;
+  }
+
+  .field-hint {
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--el-text-color-placeholder);
+  }
+
+  .contact-info-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .updated-at {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
   /* 页面标题与查询区 */
   .contact-page-header {
     padding: 4px 4px 16px;

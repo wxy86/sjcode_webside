@@ -23,12 +23,19 @@ import {
   MessageSquare, 
   Clock, 
   CheckCircle2,
-  Building2,
-  BriefcaseBusiness
+  Building2
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { fetchBrandSettings, DEFAULT_BRAND, type BrandSettings } from '@/lib/brand';
+import {
+  fetchContactSettings,
+  DEFAULT_CONTACT,
+  type ContactSettings,
+} from '@/lib/contact-settings';
 import Link from 'next/link';
+import { submitMessage } from '@/lib/messages';
+import { toast } from 'sonner';
 
 const formSchema = z.object({
   name: z.string().min(2, '姓名至少 2 个字符'),
@@ -61,6 +68,26 @@ const faqItems = [
 
 export default function ContactPage() {
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [brand, setBrand] = useState<BrandSettings>(DEFAULT_BRAND);
+  const [contact, setContact] = useState<ContactSettings>(DEFAULT_CONTACT);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchBrandSettings()
+      .then((data) => {
+        if (mounted) setBrand(data);
+      })
+      .catch(() => {});
+    fetchContactSettings()
+      .then((data) => {
+        if (mounted) setContact(data);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -73,12 +100,27 @@ export default function ContactPage() {
     },
   });
 
-  function onSubmit(values: z.infer<typeof formSchema>) {
-    console.log(values);
-    // 模拟提交
-    setTimeout(() => {
+  const [submitting, setSubmitting] = useState(false);
+
+  async function onSubmit(values: z.infer<typeof formSchema>) {
+    setSubmitting(true);
+    try {
+      await submitMessage({
+        name: values.name,
+        organization: values.organization,
+        phone: values.phone,
+        email: values.email,
+        demand_type: values.demandType,
+        message: values.message,
+      });
       setIsSubmitted(true);
-    }, 800);
+      toast.success('留言提交成功，我们会尽快与您联系');
+    } catch (e: any) {
+      console.error(e);
+      toast.error(e?.message || '提交失败，请稍后重试');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -99,7 +141,7 @@ export default function ContactPage() {
               联系我们
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-lg text-white/[0.85] drop-shadow">
-              北京世纪源创数字科技有限公司，专注职业教育过程管理数字化。
+              {brand.copyright}，专注职业教育过程管理数字化。
               无论是产品咨询、商务合作还是技术支持，我们都期待与您沟通。
             </p>
           </div>
@@ -125,105 +167,68 @@ export default function ContactPage() {
                 </p>
               </div>
 
-              <div className="space-y-5">
-                <Card className="rounded-2xl p-6 border border-border/70 bg-background/50 backdrop-blur-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/10">
-                  <div className="flex items-start">
-                    <div className="flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 mr-4">
-                      <Building2 className="h-6 w-6 text-primary" />
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <Card className="rounded-2xl border border-border/70 bg-background p-5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/10">
+                  <div className="flex flex-col gap-4">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-muted">
+                      <MapPin className="h-5 w-5 text-foreground/70" />
                     </div>
                     <div>
-                      <h3 className="font-semibold text-lg">公司名称</h3>
-                      <p className="mt-1 text-muted-foreground">北京世纪源创数字科技有限公司</p>
-                    </div>
-                  </div>
-                </Card>
-
-                <Card className="rounded-2xl p-6 border border-border/70 bg-background/50 backdrop-blur-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/10">
-                  <div className="flex items-start">
-                    <div className="flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 mr-4">
-                      <MapPin className="h-6 w-6 text-primary" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-lg">公司地址</h3>
-                      <p className="mt-1 text-muted-foreground">北京市朝阳区</p>
-                      <Link 
-                        href="https://www.sjcode.cn/" 
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary text-sm mt-2 inline-block hover:underline"
-                      >
-                        访问原网站 →
-                      </Link>
-                    </div>
-                  </div>
-                </Card>
-
-                <Card className="rounded-2xl p-6 border border-border/70 bg-background/50 backdrop-blur-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/10">
-                  <div className="flex items-start">
-                    <div className="flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 mr-4">
-                      <Mail className="h-6 w-6 text-primary" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-lg">商务与咨询邮箱</h3>
-                      <p className="mt-1 text-muted-foreground">请提交右侧表单留言，我们会尽快回复您的邮箱</p>
-                      <Button variant="link" size="sm" asChild className="px-0 h-auto py-0 mt-2">
-                        <a href="mailto:contact@sjcode.cn">
-                          发送邮件 →
-                        </a>
-                      </Button>
-                    </div>
-                  </div>
-                </Card>
-
-                <Card className="rounded-2xl p-6 border border-border/70 bg-background/50 backdrop-blur-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/10">
-                  <div className="flex items-start">
-                    <div className="flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 mr-4">
-                      <Phone className="h-6 w-6 text-primary" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-lg">电话合作</h3>
-                      <p className="mt-1 text-muted-foreground">请通过右侧表单留下您的联系电话，我们将第一时间与您联系。</p>
-                    </div>
-                  </div>
-                </Card>
-
-                <Card className="rounded-2xl p-6 border border-border/70 bg-background/50 backdrop-blur-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/10">
-                  <div className="flex items-start">
-                    <div className="flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 mr-4">
-                      <Clock className="h-6 w-6 text-primary" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-lg">工作时间</h3>
-                      <p className="mt-1 text-muted-foreground">
-                        周一 - 周五：09:00 - 18:00
-                      </p>
-                      <p className="text-muted-foreground">
-                        周六 - 周日：休息（紧急运维除外）
+                      <h3 className="text-base font-semibold">地址</h3>
+                      <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                        {contact.address}
                       </p>
                     </div>
                   </div>
                 </Card>
 
-                <Card className="rounded-2xl p-6 border border-border/70 bg-background/50 backdrop-blur-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/10">
-                  <div className="flex items-start">
-                    <div className="flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 mr-4">
-                      <BriefcaseBusiness className="h-6 w-6 text-primary" />
+                <Card className="rounded-2xl border border-border/70 bg-background p-5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/10">
+                  <div className="flex flex-col gap-4">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-muted">
+                      <Clock className="h-5 w-5 text-foreground/70" />
                     </div>
                     <div>
-                      <h3 className="font-semibold text-lg">服务范围</h3>
-                      <p className="mt-1 text-muted-foreground">
-                        全国范围内的高等院校、职业院校、教育机构
-                      </p>
-                      <div className="flex flex-wrap gap-2 mt-3">
-                        {['教务管理', '实习管理', '德育评价', '院长助手', '报修管理', '课程档案', '定制开发'].map(t => (
-                          <span 
-                            key={t}
-                            className="text-xs px-2.5 py-1 rounded-full bg-primary/10 text-primary font-medium"
-                          >
-                            {t}
+                      <h3 className="text-base font-semibold">咨询时间</h3>
+                      <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                        {contact.business_hours.split('\n').map((line, i, arr) => (
+                          <span key={i}>
+                            {line}
+                            {i < arr.length - 1 && <br />}
                           </span>
                         ))}
-                      </div>
+                      </p>
+                    </div>
+                  </div>
+                </Card>
+
+                <Card className="rounded-2xl border border-border/70 bg-background p-5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/10">
+                  <div className="flex flex-col gap-4">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-muted">
+                      <Mail className="h-5 w-5 text-foreground/70" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-semibold">邮件地址</h3>
+                      <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                        {contact.email}
+                        <br />
+                        发邮件时请注明您的需求
+                      </p>
+                    </div>
+                  </div>
+                </Card>
+
+                <Card className="rounded-2xl border border-border/70 bg-background p-5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/10">
+                  <div className="flex flex-col gap-4">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-muted">
+                      <Phone className="h-5 w-5 text-foreground/70" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-semibold">联系电话</h3>
+                      <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                        {contact.phone}
+                        <br />
+                        谢绝推销
+                      </p>
                     </div>
                   </div>
                 </Card>
@@ -319,12 +324,12 @@ export default function ContactPage() {
                                   {...field}
                                 >
                                   <option value="">请选择咨询类型</option>
-                                  <option value="product">产品咨询</option>
-                                  <option value="custom">定制开发</option>
-                                  <option value="cooperation">商务合作</option>
-                                  <option value="training">培训申请</option>
-                                  <option value="support">技术支持 / 运维</option>
-                                  <option value="other">其他</option>
+                                  <option value="产品咨询">产品咨询</option>
+                                  <option value="定制开发">定制开发</option>
+                                  <option value="商务合作">商务合作</option>
+                                  <option value="培训申请">培训申请</option>
+                                  <option value="技术支持">技术支持 / 运维</option>
+                                  <option value="其他">其他</option>
                                 </select>
                               </FormControl>
                               <FormMessage />
@@ -350,8 +355,8 @@ export default function ContactPage() {
                           )}
                         />
 
-                        <Button type="submit" className="w-full h-11">
-                          <Send className="mr-2 h-4 w-4" /> 提交咨询
+                        <Button type="submit" className="w-full h-11" disabled={submitting}>
+                          <Send className="mr-2 h-4 w-4" /> {submitting ? '提交中...' : '提交咨询'}
                         </Button>
 
                         <p className="text-xs text-muted-foreground text-center pt-1">
@@ -444,7 +449,7 @@ export default function ContactPage() {
           <div className="text-center mb-12">
             <h2 className="text-3xl font-bold tracking-tight mb-4">关注我们</h2>
             <p className="text-muted-foreground max-w-2xl mx-auto">
-              北京世纪源创数字科技有限公司 · 京ICP备2022016630
+              {brand.copyright} · {brand.icp}
             </p>
           </div>
           
@@ -453,7 +458,7 @@ export default function ContactPage() {
             <div className="pointer-events-none absolute -left-16 -top-16 h-48 w-48 rounded-full bg-primary/10 blur-3xl" />
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6">
               <Building2 className="h-16 w-16 text-primary/60 mb-5" />
-              <h3 className="text-xl font-bold mb-2">北京世纪源创数字科技有限公司</h3>
+              <h3 className="text-xl font-bold mb-2">{brand.copyright}</h3>
               <p className="text-muted-foreground max-w-lg">
                 数字化 — 助力职业教育过程管理
               </p>
