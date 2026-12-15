@@ -31,6 +31,17 @@ export const systemRoutes: AppRouteRecord = {
         keepAlive: true,
         roles: ['R_SUPER', 'R_ADMIN']
       }
+    },
+    {
+      path: 'product-category',
+      name: 'ProductCategory',
+      component: '/system/product-category',
+      meta: {
+        title: 'menus.system.productCategory',
+        icon: 'ri:price-tag-3-line',
+        keepAlive: true,
+        roles: ['R_SUPER', 'R_ADMIN']
+      }
     }
   ]
 }

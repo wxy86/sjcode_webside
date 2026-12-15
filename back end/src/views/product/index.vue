@@ -21,7 +21,7 @@
             style="width: 160px"
           >
             <ElOption
-              v-for="cat in PRODUCT_CATEGORIES"
+              v-for="cat in categoryOptions"
               :key="cat"
               :label="cat"
               :value="cat"
@@ -67,6 +67,47 @@
           </ElTag>
         </template>
 
+        <!-- 排序列：直接调整前台展示顺序 -->
+        <template #sort="{ row }">
+          <ElInputNumber
+            :model-value="row.sort_order ?? 1"
+            :min="0"
+            :max="999"
+            size="small"
+            controls-position="right"
+            class="sort-input"
+            @change="(val) => handleSortChange(row, val)"
+          />
+        </template>
+
+        <!-- 状态列：控制前台是否展示 -->
+        <template #status="{ row }">
+          <div class="status-cell">
+            <ElSwitch
+              :model-value="row.is_published !== false"
+              size="small"
+              @change="(val) => handleStatusChange(row, val)"
+            />
+            <span class="status-text" :class="{ 'is-off': row.is_published === false }">
+              {{ row.is_published !== false ? '展示中' : '已下架' }}
+            </span>
+          </div>
+        </template>
+
+        <!-- 封面图列 -->
+        <template #cover="{ row }">
+          <ElImage
+            v-if="row.image_url"
+            :src="row.image_url"
+            fit="cover"
+            class="cover-thumb"
+            :preview-src-list="[row.image_url]"
+            preview-teleported
+            hide-on-click-modal
+          />
+          <span v-else class="cover-none">无</span>
+        </template>
+
         <!-- 操作列 -->
         <template #operation="{ row }">
           <ElDropdown trigger="click" @command="(cmd: string) => handleCommand(cmd, row)">
@@ -110,14 +151,30 @@
           <ElInput v-model="formData.subtitle" placeholder="请输入二级标题" maxlength="30" show-word-limit />
         </ElFormItem>
         <ElFormItem label="产品分类" prop="category">
-          <ElSelect v-model="formData.category" placeholder="请选择分类" style="width: 100%">
+          <ElSelect
+            v-model="formData.category"
+            placeholder="请选择分类"
+            style="width: 100%"
+            filterable
+          >
             <ElOption
-              v-for="cat in PRODUCT_CATEGORIES"
+              v-for="cat in categoryOptions"
               :key="cat"
               :label="cat"
               :value="cat"
             />
           </ElSelect>
+        </ElFormItem>
+        <ElFormItem label="URL 别名" prop="slug">
+          <ElInput
+            v-model="formData.slug"
+            placeholder="如 lab-booking，用于前台详情链接"
+            maxlength="60"
+            clearable
+          />
+          <div class="slug-tip">
+            前台链接为 /products/detail?slug=别名；仅限字母、数字、-、_（自动转小写），修改后原链接失效
+          </div>
         </ElFormItem>
         <ElFormItem label="简介" prop="description">
           <ElInput
@@ -128,6 +185,39 @@
             maxlength="200"
             show-word-limit
           />
+        </ElFormItem>
+        <ElFormItem label="封面图">
+          <div class="cover-upload-area">
+            <ElImage
+              v-if="formData.image_url"
+              :src="formData.image_url"
+              fit="cover"
+              class="cover-preview"
+            />
+            <div v-else class="cover-preview cover-placeholder">
+              <ArtSvgIcon icon="ri:image-line" class="text-xl text-g-700" />
+            </div>
+            <div class="cover-actions">
+              <ElUpload
+                accept="image/*"
+                :show-file-list="false"
+                :http-request="handleCoverUpload"
+              >
+                <ElButton size="small" :loading="uploading">
+                  <ArtSvgIcon icon="ri:upload-2-line" class="mr-1" />
+                  {{ formData.image_url ? '更换封面' : '上传封面' }}
+                </ElButton>
+              </ElUpload>
+              <ElButton
+                v-if="formData.image_url"
+                size="small"
+                @click="formData.image_url = ''"
+              >
+                移除
+              </ElButton>
+              <span class="cover-tip">展示在前台产品列表与首页</span>
+            </div>
+          </div>
         </ElFormItem>
         <ElFormItem label="标签">
           <div class="tag-input-area">
@@ -154,29 +244,61 @@
             </ElButton>
           </div>
         </ElFormItem>
+        <ElFormItem label="排序值">
+          <ElInputNumber
+            v-model="formData.sort_order"
+            :min="0"
+            :max="999"
+            controls-position="right"
+            style="width: 160px"
+          />
+          <span class="ml-2 text-xs text-g-700">数字越小越靠前</span>
+        </ElFormItem>
+        <ElFormItem label="前台展示">
+          <ElSwitch v-model="formData.is_published" active-text="发布" inactive-text="下架" />
+        </ElFormItem>
       </ElForm>
       <template #footer>
         <ElButton @click="dialogVisible = false">取消</ElButton>
-        <ElButton type="primary" @click="handleSubmit">保存</ElButton>
+        <ElButton type="primary" :loading="saving" @click="handleSubmit">保存</ElButton>
       </template>
     </ElDialog>
   </div>
 </template>
 
 <script setup lang="ts">
-  import { ref, computed, reactive } from 'vue'
+  import { ref, computed, reactive, onMounted } from 'vue'
   import { useRouter } from 'vue-router'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import type { FormInstance } from 'element-plus'
+  import type { FormInstance, UploadRequestOptions } from 'element-plus'
   import type { ColumnOption } from '@/types'
-  import { useProductData, PRODUCT_CATEGORIES } from '@/hooks/useProductData'
+  import {
+    fetchProducts,
+    createProduct,
+    updateProduct,
+    deleteProduct,
+    uploadProductImage,
+    slugExists,
+    type ProductRow
+  } from '@/api/products'
+  import { fetchProductCategoryNames } from '@/api/product-categories'
 
   defineOptions({ name: 'Product' })
 
   const router = useRouter()
 
-  /** 产品数据（共享数据源） */
-  const { products: allProducts, refreshProductOptions, setCurrentEdit } = useProductData()
+  /** 产品分类（来自「系统管理 → 产品分类」，与数据中已有分类合并） */
+  const categoryList = ref<string[]>([])
+
+  /** 产品数据（Supabase） */
+  const products = ref<ProductRow[]>([])
+
+  /** 加载状态 */
+  const loading = ref(false)
+  /** 保存状态 */
+  const saving = ref(false)
+  /** 封面上传状态 */
+  const uploading = ref(false)
 
   /** 筛选表单 */
   const filterForm = reactive({
@@ -184,21 +306,27 @@
     category: ''
   })
 
-  /** 加载状态 */
-  const loading = ref(false)
+  /** 分类选项（后台维护的分类 + 数据中已有的分类） */
+  const categoryOptions = computed(() => {
+    const set = new Set<string>(categoryList.value)
+    products.value.forEach((p) => {
+      if (p.category) set.add(p.category)
+    })
+    return Array.from(set)
+  })
 
   /** 分页配置 */
   const pagination = ref({
     current: 1,
     size: 10,
-    total: allProducts.value.length
+    total: 0
   })
 
   /** 表格列配置 */
   const columns: ColumnOption[] = [
     { prop: 'globalIndex', label: '序号', type: 'globalIndex', width: 70, align: 'center' },
-    { prop: 'title', label: '产品名称', minWidth: 180 },
-    { prop: 'subtitle', label: '二级标题', width: 160 },
+    { prop: 'title', label: '产品名称', minWidth: 150 },
+    { prop: 'subtitle', label: '二级标题', minWidth: 120, showOverflowTooltip: true },
     {
       prop: 'category',
       label: '产品分类',
@@ -207,7 +335,32 @@
       useSlot: true,
       slotName: 'category'
     },
-    { prop: 'description', label: '简介', minWidth: 280, showOverflowTooltip: true },
+    { prop: 'slug', label: 'URL 别名', minWidth: 120, showOverflowTooltip: true },
+    { prop: 'description', label: '简介', minWidth: 170, showOverflowTooltip: true },
+    {
+      prop: 'image_url',
+      label: '封面图',
+      width: 80,
+      align: 'center',
+      useSlot: true,
+      slotName: 'cover'
+    },
+    {
+      prop: 'sort_order',
+      label: '排序',
+      width: 110,
+      align: 'center',
+      useSlot: true,
+      slotName: 'sort'
+    },
+    {
+      prop: 'is_published',
+      label: '状态',
+      width: 110,
+      align: 'center',
+      useSlot: true,
+      slotName: 'status'
+    },
     {
       prop: 'operation',
       label: '管理',
@@ -227,12 +380,16 @@
 
   /** 表单数据 */
   const formData = reactive({
-    id: 0,
+    id: '',
     title: '',
     subtitle: '',
     category: '',
+    slug: '',
     description: '',
-    tags: [] as string[]
+    image_url: '',
+    tags: [] as string[],
+    sort_order: 1,
+    is_published: true
   })
 
   /** 标签输入 */
@@ -244,17 +401,127 @@
     title: [{ required: true, message: '请输入产品名称', trigger: 'blur' }],
     subtitle: [{ required: true, message: '请输入二级标题', trigger: 'blur' }],
     category: [{ required: true, message: '请选择产品分类', trigger: 'change' }],
+    slug: [
+      { required: true, message: '请输入 URL 别名', trigger: 'blur' },
+      {
+        pattern: /^[a-zA-Z0-9_-]+$/,
+        message: '只能包含字母、数字、中划线和下划线',
+        trigger: 'blur'
+      }
+    ],
     description: [{ required: true, message: '请输入简介', trigger: 'blur' }]
   }
 
+  /** 过滤后的产品列表（按排序值升序，与前台展示顺序一致） */
+  const filteredProducts = computed(() => {
+    return [...products.value]
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+      .filter((p) => {
+        const matchName =
+          !filterForm.name || p.title.toLowerCase().includes(filterForm.name.toLowerCase())
+        const matchCategory = !filterForm.category || p.category === filterForm.category
+        return matchName && matchCategory
+      })
+  })
+
+  /** 当前页表格数据 */
+  const tableData = computed(() => {
+    const { current, size } = pagination.value
+    const start = (current - 1) * size
+    return filteredProducts.value.slice(start, start + size)
+  })
+
+  /** 从 Supabase 加载产品 */
+  const loadData = async () => {
+    loading.value = true
+    try {
+      products.value = await fetchProducts()
+      pagination.value.total = filteredProducts.value.length
+    } catch (e: any) {
+      console.error(e)
+      ElMessage.error(e?.message || '加载产品失败')
+    } finally {
+      loading.value = false
+    }
+  }
+
+  /** 加载后台维护的产品分类 */
+  const loadCategories = async () => {
+    categoryList.value = await fetchProductCategoryNames()
+  }
+
+  /** 搜索 */
+  const handleSearch = () => {
+    pagination.value.current = 1
+    pagination.value.total = filteredProducts.value.length
+  }
+
+  /** 重置 */
+  const handleReset = () => {
+    filterForm.name = ''
+    filterForm.category = ''
+    pagination.value.current = 1
+    pagination.value.total = filteredProducts.value.length
+  }
+
+  const handleSizeChange = (val: number) => {
+    pagination.value.size = val
+    pagination.value.current = 1
+  }
+
+  const handleCurrentChange = (val: number) => {
+    pagination.value.current = val
+  }
+
+  /** 调整排序值（同步到数据库，前台按此顺序展示） */
+  const handleSortChange = async (row: ProductRow, value?: number) => {
+    const nextSort = Number(value ?? 0)
+    const prevSort = row.sort_order ?? 0
+    if (nextSort === prevSort) return
+    row.sort_order = nextSort
+    try {
+      await updateProduct(row.id, { sort_order: nextSort })
+      ElMessage.success('排序已更新')
+    } catch (e: any) {
+      console.error(e)
+      row.sort_order = prevSort
+      ElMessage.error(e?.message || '排序更新失败')
+    }
+  }
+
+  /** 切换前台展示状态 */
+  const handleStatusChange = async (row: ProductRow, value: string | number | boolean) => {
+    const nextPublished = Boolean(value)
+    const prevPublished = row.is_published !== false
+    if (nextPublished === prevPublished) return
+    row.is_published = nextPublished
+    try {
+      await updateProduct(row.id, {
+        is_published: nextPublished,
+        published_at: nextPublished
+          ? row.published_at || new Date().toISOString()
+          : row.published_at
+      })
+      ElMessage.success(nextPublished ? '已在前台展示' : '已下架，前台不再展示')
+    } catch (e: any) {
+      console.error(e)
+      row.is_published = prevPublished
+      ElMessage.error(e?.message || '状态更新失败')
+    }
+  }
+
+  const refreshData = () => {
+    loadCategories()
+    loadData()
+  }
+
   /** 正文编辑 — 跳转到独立页面 */
-  const handleContentEdit = (row: any) => {
-    setCurrentEdit(row.id)
-    router.push('/product/content-edit')
+  const handleContentEdit = (row: ProductRow) => {
+    router.push({ path: '/product/content-edit', query: { id: row.id } })
   }
 
   /** 下拉菜单命令 */
-  const handleCommand = (cmd: string, row: any) => {
+  const handleCommand = (cmd: string, row: ProductRow) => {
     switch (cmd) {
       case 'content':
         handleContentEdit(row)
@@ -268,56 +535,6 @@
     }
   }
 
-  /** 过滤后的产品列表 */
-  const filteredProducts = computed(() => {
-    return allProducts.value.filter((p) => {
-      const matchName = !filterForm.name ||
-        p.title.toLowerCase().includes(filterForm.name.toLowerCase())
-      const matchCategory = !filterForm.category || p.category === filterForm.category
-      return matchName && matchCategory
-    })
-  })
-
-  /** 当前页表格数据 */
-  const tableData = computed(() => {
-    const { current, size } = pagination.value
-    const start = (current - 1) * size
-    return filteredProducts.value.slice(start, start + size)
-  })
-
-  /** 搜索 */
-  const handleSearch = () => {
-    pagination.value.current = 1
-    pagination.value.total = filteredProducts.value.length
-  }
-
-  /** 重置 */
-  const handleReset = () => {
-    filterForm.name = ''
-    filterForm.category = ''
-    pagination.value.current = 1
-    pagination.value.total = allProducts.value.length
-  }
-
-  const handleSizeChange = (val: number) => {
-    pagination.value.size = val
-    pagination.value.current = 1
-  }
-
-  const handleCurrentChange = (val: number) => {
-    pagination.value.current = val
-  }
-
-  const refreshData = () => {
-    loading.value = true
-    setTimeout(() => {
-      refreshProductOptions()
-      pagination.value.total = allProducts.value.length
-      pagination.value.current = 1
-      loading.value = false
-    }, 500)
-  }
-
   /** 新增 */
   const handleAdd = () => {
     isEdit.value = false
@@ -327,7 +544,7 @@
   }
 
   /** 编辑 */
-  const handleEdit = (row: any) => {
+  const handleEdit = (row: ProductRow) => {
     isEdit.value = true
     dialogTitle.value = '编辑产品'
     Object.assign(formData, {
@@ -335,32 +552,47 @@
       title: row.title,
       subtitle: row.subtitle,
       category: row.category,
+      slug: row.slug,
       description: row.description,
-      tags: [...(row.tags || [])]
+      image_url: row.image_url || '',
+      tags: [...(row.tags || [])],
+      sort_order: row.sort_order ?? 1,
+      is_published: row.is_published !== false
     })
     dialogVisible.value = true
   }
 
   /** 删除 */
-  const handleDelete = (row: any) => {
+  const handleDelete = (row: ProductRow) => {
     ElMessageBox.confirm(`确定要删除产品「${row.title}」吗？`, '提示', {
       type: 'warning'
-    }).then(() => {
-      allProducts.value = allProducts.value.filter((p) => p.id !== row.id)
-      pagination.value.total = allProducts.value.length
-      refreshProductOptions()
-      ElMessage.success('删除成功')
-    }).catch(() => {})
+    })
+      .then(async () => {
+        try {
+          await deleteProduct(row.id)
+          ElMessage.success('删除成功')
+          await loadData()
+        } catch (e: any) {
+          console.error(e)
+          ElMessage.error(e?.message || '删除失败')
+        }
+      })
+      .catch(() => {})
   }
 
   /** 重置表单 */
   const resetForm = () => {
-    formData.id = 0
+    formData.id = ''
     formData.title = ''
     formData.subtitle = ''
     formData.category = ''
+    formData.slug = `product-${Date.now()}`
     formData.description = ''
+    formData.image_url = ''
     formData.tags = []
+    formData.sort_order =
+      products.value.reduce((max, p) => Math.max(max, p.sort_order ?? 0), 0) + 1
+    formData.is_published = true
   }
 
   /** 添加标签 */
@@ -373,41 +605,84 @@
     tagInputVisible.value = false
   }
 
+  /** 上传封面 */
+  const handleCoverUpload = async (options: UploadRequestOptions) => {
+    uploading.value = true
+    try {
+      const { url } = await uploadProductImage(options.file)
+      formData.image_url = url
+      ElMessage.success('封面上传成功')
+      options.onSuccess?.({ url })
+    } catch (e: any) {
+      console.error(e)
+      ElMessage.error(e?.message || '封面上传失败')
+      options.onError?.(e)
+    } finally {
+      uploading.value = false
+    }
+  }
+
   /** 提交表单 */
   const handleSubmit = async () => {
     if (!formRef.value) return
-    await formRef.value.validate((valid) => {
+    await formRef.value.validate(async (valid) => {
       if (!valid) return
-      if (isEdit.value) {
-        const idx = allProducts.value.findIndex((p) => p.id === formData.id)
-        if (idx !== -1) {
-          Object.assign(allProducts.value[idx], {
+      saving.value = true
+      try {
+        // URL 别名统一小写并做唯一性检查
+        const slug = formData.slug.trim().toLowerCase()
+        const taken = await slugExists(slug, isEdit.value ? formData.id : undefined)
+        if (taken) {
+          ElMessage.error('URL 别名已被其他产品占用，请更换')
+          return
+        }
+        if (isEdit.value) {
+          await updateProduct(formData.id, {
+            title: formData.title,
+            subtitle: formData.subtitle,
+            category: formData.category,
+            slug,
+            description: formData.description,
+            image_url: formData.image_url,
+            tags: formData.tags,
+            sort_order: formData.sort_order,
+            is_published: formData.is_published
+          })
+          ElMessage.success('编辑成功')
+        } else {
+          const stamp = Date.now()
+          await createProduct({
+            slug,
+            code: `P${stamp}`,
             title: formData.title,
             subtitle: formData.subtitle,
             category: formData.category,
             description: formData.description,
-            tags: formData.tags
+            intro: formData.description,
+            image_url: formData.image_url,
+            tags: formData.tags,
+            highlights: [],
+            modules: [],
+            scenarios: [],
+            content_html: '',
+            sort_order: formData.sort_order,
+            is_published: formData.is_published,
+            published_at: formData.is_published ? new Date().toISOString() : null
           })
+          ElMessage.success('新增成功，可点击「正文编辑」完善详情')
         }
-        ElMessage.success('编辑成功')
-      } else {
-        const newId = Math.max(...allProducts.value.map((p) => p.id), 0) + 1
-        allProducts.value.push({
-          id: newId,
-          title: formData.title,
-          subtitle: formData.subtitle,
-          category: formData.category,
-          description: formData.description,
-          content: '',
-          tags: formData.tags,
-          date: new Date().toLocaleDateString('zh-CN'),
-          status: 1
-        })
-        pagination.value.total = allProducts.value.length
-        ElMessage.success('新增成功')
+        dialogVisible.value = false
+        await loadData()
+      } catch (e: any) {
+        console.error(e)
+        if (String(e?.message || '').includes('products_slug_key')) {
+          ElMessage.error('URL 别名已被其他产品占用，请更换')
+        } else {
+          ElMessage.error(e?.message || '保存失败')
+        }
+      } finally {
+        saving.value = false
       }
-      refreshProductOptions()
-      dialogVisible.value = false
     })
   }
 
@@ -420,16 +695,22 @@
   }
 
   /** 分类标签颜色 */
-  const categoryTagType = (category: string) => {
-    const types: Record<string, string> = {
-      '教育': 'success',
-      '建站': 'warning',
-      '管理': 'primary',
-      '服务': 'info',
-      '其他': ''
+  type TagType = 'primary' | 'success' | 'warning' | 'info' | 'danger'
+  const categoryTagType = (category: string): TagType | undefined => {
+    const types: Record<string, TagType> = {
+      教育产品: 'success',
+      教育: 'success',
+      建站: 'warning',
+      管理: 'primary',
+      服务: 'info'
     }
-    return types[category] || ''
+    return types[category]
   }
+
+  onMounted(() => {
+    loadCategories()
+    loadData()
+  })
 </script>
 
 <style lang="scss" scoped>
@@ -452,5 +733,81 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 4px;
+  }
+
+  .cover-upload-area {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .cover-preview {
+    width: 120px;
+    height: 72px;
+    border-radius: 6px;
+    border: 1px solid var(--el-border-color-lighter);
+    object-fit: cover;
+  }
+
+  .cover-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--el-fill-color-light);
+  }
+
+  .cover-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .cover-tip {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  .cover-thumb {
+    width: 64px;
+    height: 40px;
+    border-radius: 4px;
+    cursor: zoom-in;
+  }
+
+  .cover-none {
+    color: var(--el-text-color-placeholder);
+    font-size: 12px;
+  }
+
+  .sort-input {
+    width: 92px;
+
+    :deep(.el-input__inner) {
+      text-align: center;
+    }
+  }
+
+  .status-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .status-text {
+    font-size: 12px;
+    color: var(--el-color-success);
+
+    &.is-off {
+      color: var(--el-text-color-secondary);
+    }
+  }
+
+  .slug-tip {
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--el-text-color-secondary);
   }
 </style>
