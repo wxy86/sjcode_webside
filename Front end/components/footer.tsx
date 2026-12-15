@@ -3,9 +3,24 @@
 import Link from 'next/link';
 import { Mail, MapPin, Phone, Building2 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import * as React from 'react';
+import { fetchBrandSettings, DEFAULT_BRAND, type BrandSettings } from '@/lib/brand';
 
 export function Footer() {
   const currentYear = new Date().getFullYear();
+  const [brand, setBrand] = React.useState<BrandSettings>(DEFAULT_BRAND);
+
+  React.useEffect(() => {
+    let mounted = true;
+    fetchBrandSettings()
+      .then((data) => {
+        if (mounted) setBrand(data);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
   
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -40,7 +55,8 @@ export function Footer() {
         >
           <motion.div variants={itemVariants}>
             <h3 className="text-xl font-bold bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">
-              北京世纪源创数字科技有限公司
+              {/* 与后台「品牌管理」的品牌名称（brand_name）关联 */}
+              {brand.brand_name}
             </h3>
             <p className="mt-4 text-slate-400">
               数字化 — 助力职业教育过程管理
@@ -48,7 +64,7 @@ export function Footer() {
             <div className="mt-6 space-y-3">
               <div className="flex items-center gap-3 text-sm text-slate-400">
                 <Building2 className="h-4 w-4 text-sky-400" />
-                <span>世纪源创</span>
+                <span>{brand.brand_name}</span>
               </div>
             </div>
           </motion.div>
@@ -135,7 +151,7 @@ export function Footer() {
         {/* Copyright */}
         <div className="mt-16 border-t border-white/10 pt-8 text-center">
           <p className="text-sm text-slate-500">
-            © {currentYear} 北京世纪源创数字科技有限公司  京ICP备2022016630
+            © {currentYear} {brand.copyright}  {brand.icp}
           </p>
         </div>
       </div>

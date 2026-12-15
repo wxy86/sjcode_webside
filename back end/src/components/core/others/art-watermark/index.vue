@@ -6,7 +6,7 @@
     :style="{ zIndex: zIndex }"
   >
     <ElWatermark
-      :content="content"
+      :content="watermarkContent"
       :font="{ fontSize: fontSize, color: fontColor }"
       :rotate="rotate"
       :gap="[gapX, gapY]"
@@ -18,8 +18,8 @@
 </template>
 
 <script setup lang="ts">
-  import AppConfig from '@/config'
   import { useSettingStore } from '@/store/modules/setting'
+  import { useBrand } from '@/hooks/core/useBrand'
 
   defineOptions({ name: 'ArtWatermark' })
 
@@ -49,8 +49,8 @@
     zIndex?: number
   }
 
-  withDefaults(defineProps<WatermarkProps>(), {
-    content: AppConfig.systemInfo.name,
+  const props = withDefaults(defineProps<WatermarkProps>(), {
+    content: '',
     visible: false,
     fontSize: 16,
     fontColor: 'rgba(128, 128, 128, 0.2)',
@@ -61,4 +61,9 @@
     offsetY: 50,
     zIndex: 3100
   })
+
+  const { brandName } = useBrand()
+
+  /** 水印内容：优先使用传入内容，其次品牌名称 */
+  const watermarkContent = computed(() => props.content || brandName.value)
 </script>

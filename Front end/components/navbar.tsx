@@ -9,6 +9,7 @@ import { ModeToggle } from '@/components/mode-toggle';
 import { Menu, X, ChevronRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/components/auth/auth-provider';
+import { fetchBrandSettings, type BrandSettings } from '@/lib/brand';
 
 const navigation = [
   { name: '首页', href: '/' },
@@ -21,9 +22,23 @@ const navigation = [
 export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [scrolled, setScrolled] = React.useState(false);
+  const [brand, setBrand] = React.useState<BrandSettings | null>(null);
   const pathname = usePathname();
   const router = useRouter();
   const { isAuthenticated, openAuth, logout } = useAuth();
+
+  // 加载品牌配置（logo + 名称）
+  React.useEffect(() => {
+    let mounted = true;
+    fetchBrandSettings()
+      .then((data) => {
+        if (mounted) setBrand(data);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Handle scroll effect
   React.useEffect(() => {
@@ -60,9 +75,19 @@ export function Navbar() {
           : 'border-b border-border/40 bg-background/70 backdrop-blur-md'
       )}
     >
-      <nav className="container flex h-16 items-center justify-between">
-        <Link href="/" className="flex items-center space-x-2 group">
-          <span className="text-2xl font-bold tracking-tight bg-gradient-to-r from-primary via-sky-500 to-cyan-400 bg-clip-text text-transparent transition-all duration-300 group-hover:brightness-110">世纪源创</span>
+      <nav className="container flex h-20 items-center justify-between">
+        <Link
+          href="/"
+          aria-label={brand?.brand_name || '世纪源创'}
+          className="flex items-center group"
+        >
+          {/* 品牌名称不再以文字展示，直接展示后台「品牌管理」中的 logo 图片 */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={brand?.logo_url || '/logo.png'}
+            alt={brand?.brand_name || '世纪源创'}
+            className="h-20 w-auto object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+          />
         </Link>
 
         {/* Desktop navigation */}

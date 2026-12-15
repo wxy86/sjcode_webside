@@ -13,6 +13,7 @@
 
 <script setup lang="ts">
   import { useUserStore } from './store/modules/user'
+  import { useBrandStore } from './store/modules/brand'
   import zh from 'element-plus/es/locale/lang/zh-cn'
   import en from 'element-plus/es/locale/lang/en'
   import { systemUpgrade } from './utils/sys'
@@ -21,6 +22,7 @@
   import { initializeTheme } from './hooks/core/useTheme'
 
   const userStore = useUserStore()
+  const brandStore = useBrandStore()
   const { language } = storeToRefs(userStore)
 
   const locales = {
@@ -37,5 +39,7 @@
     checkStorageCompatibility()
     toggleTransition(false)
     systemUpgrade()
+    // 加载品牌配置（左上角 logo/名称）
+    brandStore.load()
   })
 </script>

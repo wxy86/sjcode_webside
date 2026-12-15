@@ -7,9 +7,21 @@
  */
 import { RouteLocationNormalized, RouteRecordRaw } from 'vue-router'
 import AppConfig from '@/config'
+import { useBrandStore } from '@/store/modules/brand'
 import NProgress from 'nprogress'
 import 'nprogress/nprogress.css'
 import i18n, { $t } from '@/locales'
+
+/** 获取系统展示名称（品牌配置优先，未配置时回退到系统配置） */
+const getSystemName = (): string => {
+  try {
+    const brandStore = useBrandStore()
+    if (brandStore.brandName) return brandStore.brandName
+  } catch {
+    // pinia 未初始化时回退到配置文件
+  }
+  return AppConfig.systemInfo.name
+}
 
 /** 扩展的路由配置类型 */
 export type AppRouteRecordRaw = RouteRecordRaw & {
@@ -34,7 +46,7 @@ export const setPageTitle = (to: RouteLocationNormalized): void => {
   const { title } = to.meta
   if (title) {
     setTimeout(() => {
-      document.title = `${formatMenuTitle(String(title))} - ${AppConfig.systemInfo.name}`
+      document.title = `${formatMenuTitle(String(title))} - ${getSystemName()}`
     }, 150)
   }
 }

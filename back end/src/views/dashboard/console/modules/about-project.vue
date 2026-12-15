@@ -22,10 +22,10 @@
 </template>
 
 <script setup lang="ts">
-  import AppConfig from '@/config'
   import { WEB_LINKS } from '@/utils/constants'
+  import { useBrand } from '@/hooks/core/useBrand'
 
-  const systemName = AppConfig.systemInfo.name
+  const { brandName: systemName } = useBrand()
 
   const linkList = [
     { label: '项目官网', url: WEB_LINKS.DOCS },
