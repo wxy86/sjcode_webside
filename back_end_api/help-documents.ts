@@ -1,5 +1,13 @@
 import { supabase } from '@/utils/supabase'
 
+/** 帮助文档目录项 */
+export interface HelpTocItem {
+  id: string
+  title: string
+  page: number
+  level: 1 | 2 | 3
+}
+
 /** 帮助文档数据行 */
 export interface HelpDocumentRow {
   id: string
@@ -11,6 +19,8 @@ export interface HelpDocumentRow {
   file_size: number
   file_url: string
   content_html: string
+  toc: HelpTocItem[]
+  page_count: number
   sort_order: number
   is_published: boolean
   created_at?: string
@@ -27,6 +37,8 @@ export interface HelpDocumentPayload {
   file_size: number
   file_url: string
   content_html: string
+  toc: HelpTocItem[]
+  page_count: number
   sort_order: number
   is_published: boolean
 }

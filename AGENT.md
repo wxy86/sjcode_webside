@@ -216,19 +216,25 @@ VITE_DROP_CONSOLE = true
 | `file_name` | text | `''` | 原始 PDF 文件名 |
 | `file_size` | bigint | `0` | PDF 字节数 |
 | `file_url` | text | `''` | PDF 公开地址（Storage） |
-| `content_html` | text | `''` | PDF 解析后的 HTML 正文 |
+| `content_html` | text | `''` | PDF 解析后的 HTML 正文（标题带 `help-sec-N` 锚点） |
+| `toc` | jsonb | `'[]'` | 文档目录，结构 `[{ id, title, page, level }]`，`level` 为 1–3 |
+| `page_count` | integer | `0` | 来源 PDF 页数 |
 | `sort_order` | integer | `0` | 同一产品下排序（升序） |
 | `is_published` | boolean | `true` | 是否在前台展示 |
 | `created_at` | timestamptz | `now()` | 创建时间 |
 | `updated_at` | timestamptz | `now()` | 更新时间 |
 
-建表 SQL：`migrations/20261214_create_help_documents.sql`（含 Storage bucket 与策略）。
+建表 SQL：`migrations/20261214_create_help_documents.sql`（含 Storage bucket 与策略）；
+已有库补字段：`migrations/20261214_add_help_toc.sql`（`toc` 与 `page_count`）。
 后台页面：`back end/src/views/help-center/index.vue`（上传 PDF → 自动解析 → 保存）；
+正文编辑弹窗分「正文内容」与「目录」两块：正文支持预览 / HTML 源码切换，
+目录可改标题（同步正文标题）、改 H1–H3 层级（同步标签）、排序、删除与从正文重新提取；
 后台依赖：`pdfjs-dist`（浏览器端解析，按需加载）与 `back end/src/utils/pdf-to-html.ts`；
 PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm build` 前把 `pdfjs-dist` 的
 `cmaps` 与 `standard_fonts` 复制到 `public/pdfjs/`（中文 CID 字体 PDF 必须提供 CMap 才能提取文字）；
 无可提取文字的扫描件会自动按页面图片（JPEG）写入 `content_html`，保证任意 PDF 都能展示；
-数据访问：`back_end_api/help-documents.ts`；前台读取：`Front end/lib/help.ts`。
+数据访问：`back_end_api/help-documents.ts`；前台读取：`Front end/lib/help.ts`（优先使用 `toc`，
+旧数据无目录时按 H2/H3 自动生成）。
 
 ### 4.3 行级安全（RLS）
 

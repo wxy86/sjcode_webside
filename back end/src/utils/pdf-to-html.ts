@@ -71,6 +71,18 @@ async function renderPagesToImageHtml(
   return parts.join('\n')
 }
 
+/** 帮助文档目录项（对应正文中的标题锚点） */
+export interface PdfTocItem {
+  /** 标题锚点 id（与正文 h1/h2/h3 的 id 一致） */
+  id: string
+  /** 标题文字 */
+  title: string
+  /** 所在 PDF 页码 */
+  page: number
+  /** 标题级别：1-3 */
+  level: 1 | 2 | 3
+}
+
 export interface PdfParseResult {
   /** 解析后的 HTML 正文 */
   html: string
@@ -82,6 +94,8 @@ export interface PdfParseResult {
   textLength: number
   /** text：提取到文字；image：未提取到文字，按页面图片展示 */
   mode: 'text' | 'image'
+  /** 文档目录（无文字层时为空数组） */
+  toc: PdfTocItem[]
 }
 
 interface RawLine {
@@ -92,7 +106,8 @@ interface RawLine {
 }
 
 type Block =
-  | { type: 'h1' | 'h2' | 'h3' | 'p'; text: string }
+  | { type: 'h1' | 'h2' | 'h3'; text: string; id: string; page: number }
+  | { type: 'p'; text: string }
   | { type: 'ul' | 'ol'; items: string[] }
 
 const CJK_RE = /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]/
@@ -200,9 +215,9 @@ function removeRepeatedLines(pages: RawLine[][]): RawLine[][] {
   return pages
 }
 
-/** 将解析出的行转换为语义化 HTML */
-function buildHtml(lines: RawLine[]): string {
-  if (!lines.length) return ''
+/** 将解析出的行转换为语义化 HTML，并生成文档目录 */
+function buildHtml(lines: RawLine[]): { html: string; toc: PdfTocItem[] } {
+  if (!lines.length) return { html: '', toc: [] }
 
   const bodySize = detectBodySize(lines)
   const blocks: Block[] = []
@@ -220,6 +235,10 @@ function buildHtml(lines: RawLine[]): string {
   const flushList = () => {
     if (list && list.items.length) blocks.push(list)
     list = null
+  }
+  let headingIndex = 0
+  const pushHeading = (type: 'h1' | 'h2' | 'h3', text: string, page: number) => {
+    blocks.push({ type, text, id: `help-sec-${headingIndex++}`, page })
   }
 
   for (const line of lines) {
@@ -240,7 +259,7 @@ function buildHtml(lines: RawLine[]): string {
     if (heading) {
       flushParagraph()
       flushList()
-      blocks.push({ type: heading, text })
+      pushHeading(heading, text, line.page)
       continue
     }
 
@@ -261,7 +280,7 @@ function buildHtml(lines: RawLine[]): string {
     if (HEADING_NUMBER_RE.test(text) && text.length <= 50 && line.height >= bodySize * 1.08) {
       flushParagraph()
       flushList()
-      blocks.push({ type: 'h3', text })
+      pushHeading('h3', text, line.page)
       continue
     }
 
@@ -298,16 +317,23 @@ function buildHtml(lines: RawLine[]): string {
   flushParagraph()
   flushList()
 
-  return blocks
+  const toc: PdfTocItem[] = []
+  const html = blocks
     .map((block) => {
       if ('items' in block) {
         const tag = block.type as 'ul' | 'ol'
         return `<${tag}>${block.items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</${tag}>`
       }
-      const tag = block.type
-      return `<${tag}>${escapeHtml(block.text)}</${tag}>`
+      if (block.type === 'p') {
+        return `<p>${escapeHtml(block.text)}</p>`
+      }
+      const level = Number(block.type.slice(1)) as 1 | 2 | 3
+      toc.push({ id: block.id, title: block.text, page: block.page, level })
+      return `<${block.type} id="${block.id}">${escapeHtml(block.text)}</${block.type}>`
     })
     .join('\n')
+
+  return { html, toc }
 }
 
 /**
@@ -423,13 +449,13 @@ export async function parsePdfToHtml(
         onProgress?.(92 + Math.round(percent * 0.07), stage)
       })
       onProgress?.(100, '已生成页面图片')
-      return { html, pageCount, title: metaTitle, textLength: 0, mode: 'image' }
+      return { html, pageCount, title: metaTitle, textLength: 0, mode: 'image', toc: [] }
     }
 
     onProgress?.(94, '正在生成 HTML 结构...')
-    const html = buildHtml(allLines)
+    const { html, toc } = buildHtml(allLines)
     onProgress?.(100, '解析完成')
-    return { html, pageCount, title: metaTitle, textLength, mode: 'text' }
+    return { html, pageCount, title: metaTitle, textLength, mode: 'text', toc }
   } finally {
     await pdf.destroy()
   }

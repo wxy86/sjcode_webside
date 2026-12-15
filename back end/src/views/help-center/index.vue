@@ -101,9 +101,10 @@
     <ElDialog
       v-model="dialogVisible"
       :title="dialogTitle"
-      width="920px"
+      width="min(1120px, 96vw)"
       top="5vh"
       destroy-on-close
+      class="help-edit-dialog"
       @close="handleDialogClose"
     >
       <ElForm ref="formRef" :model="formData" :rules="formRules" label-width="96px">
@@ -155,6 +156,7 @@
         <ElFormItem label="PDF 文档">
           <div class="pdf-upload-area">
             <ElUpload
+              v-if="!formData.file_name"
               :show-file-list="false"
               :before-upload="handlePdfBeforeUpload"
               :http-request="handlePdfUpload"
@@ -183,6 +185,15 @@
               <ElButton v-if="formData.file_url" link type="primary" @click="openFile(formData.file_url)">
                 查看
               </ElButton>
+              <ElUpload
+                :show-file-list="false"
+                :before-upload="handlePdfBeforeUpload"
+                :http-request="handlePdfUpload"
+                accept=".pdf,application/pdf"
+                :disabled="parsing"
+              >
+                <ElButton link type="primary" :disabled="parsing">更换</ElButton>
+              </ElUpload>
               <ElButton link type="danger" :disabled="parsing" @click="removePdf">移除</ElButton>
             </div>
 
@@ -205,40 +216,131 @@
           <ElSwitch v-model="formData.is_published" active-text="展示" inactive-text="下架" />
         </ElFormItem>
 
-        <ElFormItem v-if="formData.content_html" label="解析结果">
-          <div class="result-panel">
-            <div class="result-toolbar">
-              <div class="result-tabs">
-                <button
-                  type="button"
-                  class="result-tab"
-                  :class="{ active: previewMode === 'preview' }"
-                  @click="previewMode = 'preview'"
-                >
-                  预览
-                </button>
-                <button
-                  type="button"
-                  class="result-tab"
-                  :class="{ active: previewMode === 'source' }"
-                  @click="previewMode = 'source'"
-                >
-                  编辑 HTML
-                </button>
+        <ElFormItem v-if="formData.content_html" label="内容编辑" class="editor-form-item">
+          <div class="editor-grid">
+            <!-- 正文内容 -->
+            <section class="editor-panel">
+              <header class="editor-panel-head">
+                <div class="editor-panel-title">
+                  正文内容
+                  <span class="editor-panel-sub">{{ htmlTextLength }} 字</span>
+                </div>
+                <div class="result-tabs">
+                  <button
+                    type="button"
+                    class="result-tab"
+                    :class="{ active: previewMode === 'preview' }"
+                    @click="previewMode = 'preview'"
+                  >
+                    预览
+                  </button>
+                  <button
+                    type="button"
+                    class="result-tab"
+                    :class="{ active: previewMode === 'source' }"
+                    @click="previewMode = 'source'"
+                  >
+                    HTML 源码
+                  </button>
+                </div>
+              </header>
+              <div
+                v-if="previewMode === 'preview'"
+                ref="previewRef"
+                class="html-preview editor-body"
+                v-html="formData.content_html"
+              ></div>
+              <div v-else class="editor-body source-body">
+                <ElInput
+                  v-model="formData.content_html"
+                  type="textarea"
+                  :rows="19"
+                  class="html-source-editor"
+                  placeholder="解析后的 HTML 源码"
+                />
+                <p class="source-tip">修改源码后可点击右侧「从正文提取」重新生成目录。</p>
               </div>
-              <span class="result-meta">
-                {{ htmlTextLength }} 字 · {{ countHeadings }} 个标题
-              </span>
-            </div>
-            <div v-if="previewMode === 'preview'" class="html-preview form-preview" v-html="formData.content_html"></div>
-            <ElInput
-              v-else
-              v-model="formData.content_html"
-              type="textarea"
-              :rows="14"
-              class="html-source-editor"
-              placeholder="解析后的 HTML 源码"
-            />
+            </section>
+
+            <!-- 目录 -->
+            <aside class="toc-panel">
+              <header class="editor-panel-head">
+                <div class="editor-panel-title">
+                  目录
+                  <span class="editor-panel-sub">{{ formData.toc.length }} 项</span>
+                </div>
+                <ElButton link type="primary" size="small" @click="handleExtractToc">
+                  <ArtSvgIcon icon="ri:refresh-line" class="mr-1" />从正文提取
+                </ElButton>
+              </header>
+              <div class="toc-body">
+                <div
+                  v-for="(item, index) in formData.toc"
+                  :key="item.id"
+                  class="toc-item"
+                  :class="`lv${item.level}`"
+                >
+                  <div class="toc-item-head">
+                    <ElSelect
+                      v-model="item.level"
+                      size="small"
+                      class="toc-level"
+                      @change="handleTocLevelChange(item)"
+                    >
+                      <ElOption label="H1" :value="1" />
+                      <ElOption label="H2" :value="2" />
+                      <ElOption label="H3" :value="3" />
+                    </ElSelect>
+                    <span v-if="item.page > 0" class="toc-page">第 {{ item.page }} 页</span>
+                    <div class="toc-actions">
+                      <ElButton
+                        link
+                        size="small"
+                        title="定位到正文"
+                        @click="scrollToToc(item.id)"
+                      >
+                        <ArtSvgIcon icon="ri:focus-3-line" />
+                      </ElButton>
+                      <ElButton
+                        link
+                        size="small"
+                        title="上移"
+                        :disabled="index === 0"
+                        @click="moveToc(index, -1)"
+                      >
+                        <ArtSvgIcon icon="ri:arrow-up-line" />
+                      </ElButton>
+                      <ElButton
+                        link
+                        size="small"
+                        title="下移"
+                        :disabled="index === formData.toc.length - 1"
+                        @click="moveToc(index, 1)"
+                      >
+                        <ArtSvgIcon icon="ri:arrow-down-line" />
+                      </ElButton>
+                      <ElButton link type="danger" size="small" @click="removeToc(index)">
+                        删除
+                      </ElButton>
+                    </div>
+                  </div>
+                  <ElInput
+                    v-model="item.title"
+                    size="small"
+                    class="toc-title-input"
+                    placeholder="目录标题"
+                    @change="handleTocTitleChange(item)"
+                  />
+                </div>
+                <div v-if="!formData.toc.length" class="toc-empty">
+                  <ArtSvgIcon icon="ri:list-unordered" class="toc-empty-icon" />
+                  <p>暂无目录，点击「从正文提取」根据标题自动生成</p>
+                </div>
+              </div>
+              <ElButton class="toc-add" size="small" @click="handleAddToc">
+                <ArtSvgIcon icon="ri:add-line" class="mr-1" />添加目录项
+              </ElButton>
+            </aside>
           </div>
         </ElFormItem>
       </ElForm>
@@ -255,6 +357,7 @@
     <ElDialog v-model="previewVisible" :title="previewTitle" width="880px" top="5vh" destroy-on-close>
       <div class="preview-dialog-meta">
         <span>{{ previewProduct }}</span>
+        <span v-if="previewPageCount">共 {{ previewPageCount }} 页</span>
         <span v-if="previewUpdatedAt">更新于 {{ formatDate(previewUpdatedAt) }}</span>
         <a v-if="previewFileUrl" :href="previewFileUrl" target="_blank" rel="noopener">下载原始 PDF</a>
       </div>
@@ -264,7 +367,7 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, computed, reactive, onMounted } from 'vue'
+  import { ref, computed, reactive, nextTick, onMounted } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import type { FormInstance, UploadRequestOptions } from 'element-plus'
   import type { ColumnOption } from '@/types'
@@ -278,7 +381,8 @@
     deleteHelpPdfByPath,
     deleteHelpPdfByUrl,
     uploadHelpPdf,
-    type HelpDocumentRow
+    type HelpDocumentRow,
+    type HelpTocItem
   } from '@/api/help-documents'
   import { parsePdfToHtml } from '@/utils/pdf-to-html'
 
@@ -381,6 +485,8 @@
     file_size: 0,
     file_url: '',
     content_html: '',
+    toc: [] as HelpTocItem[],
+    page_count: 0,
     sort_order: 0,
     is_published: true
   })
@@ -397,6 +503,7 @@
   const parsePercent = ref(0)
   const parseStage = ref('')
   const previewMode = ref<'preview' | 'source'>('preview')
+  const previewRef = ref<HTMLElement>()
 
   /** 本次弹窗内新上传但尚未保存的 PDF 路径（取消时清理） */
   const pendingPdfPaths = ref<string[]>([])
@@ -410,9 +517,9 @@
   const previewHtml = ref('')
   const previewFileUrl = ref('')
   const previewUpdatedAt = ref('')
+  const previewPageCount = ref(0)
 
   const htmlTextLength = computed(() => stripHtml(formData.content_html).length)
-  const countHeadings = computed(() => (formData.content_html.match(/<h[1-6][\s>]/gi) || []).length)
 
   /** 加载列表 */
   const loadList = async () => {
@@ -475,6 +582,8 @@
     formData.file_size = 0
     formData.file_url = ''
     formData.content_html = ''
+    formData.toc = []
+    formData.page_count = 0
     formData.sort_order = 0
     formData.is_published = true
     parsing.value = false
@@ -516,10 +625,16 @@
         file_size: detail.file_size,
         file_url: detail.file_url,
         content_html: detail.content_html,
+        toc: Array.isArray(detail.toc) ? detail.toc : [],
+        page_count: detail.page_count ?? 0,
         sort_order: detail.sort_order ?? 0,
         is_published: detail.is_published !== false
       })
       originalFileUrl.value = detail.file_url || ''
+      // 兼容旧数据：按正文标题补全目录与锚点，已有目录则保留原顺序
+      if (/<h[1-3][\s>]/i.test(formData.content_html)) {
+        syncTocFromHtml(formData.toc.length > 0)
+      }
       dialogVisible.value = true
     } catch (e: any) {
       console.error(e)
@@ -540,6 +655,7 @@
       previewHtml.value = detail.content_html || '<p>暂无正文内容</p>'
       previewFileUrl.value = detail.file_url || ''
       previewUpdatedAt.value = detail.updated_at || detail.created_at || ''
+      previewPageCount.value = detail.page_count || 0
       previewVisible.value = true
     } catch (e: any) {
       console.error(e)
@@ -631,6 +747,8 @@
       })
 
       formData.content_html = result.html
+      formData.toc = result.toc
+      formData.page_count = result.pageCount
       if (!formData.title.trim()) {
         formData.title = result.title || file.name.replace(/\.pdf$/i, '')
       }
@@ -676,6 +794,186 @@
     parseStage.value = ''
   }
 
+  /* ---------------- 正文 / 目录编辑 ---------------- */
+
+  /** 将正文 HTML 解析为可编辑的 DOM 根节点 */
+  const parseContentRoot = (html: string): HTMLElement | null => {
+    if (!html) return null
+    const doc = new DOMParser().parseFromString(
+      `<div id="__help_root">${html}</div>`,
+      'text/html'
+    )
+    return doc.getElementById('__help_root')
+  }
+
+  /** 按正文中的 H1~H3 重新生成目录；keepOrder 为 true 时保留已有目录顺序 */
+  const syncTocFromHtml = (keepOrder = false) => {
+    const root = parseContentRoot(formData.content_html)
+    if (!root) {
+      formData.toc = []
+      return
+    }
+    const oldPages = new Map(formData.toc.map((item) => [item.id, item.page]))
+    const usedIds = new Set<string>()
+    const entries: HelpTocItem[] = []
+
+    root.querySelectorAll('h1, h2, h3').forEach((node, index) => {
+      const el = node as HTMLElement
+      const title = (el.textContent || '').trim()
+      if (!title) return
+
+      let id = el.getAttribute('id') || ''
+      if (!id || usedIds.has(id)) {
+        let seq = index
+        while (usedIds.has(`help-sec-${seq}`)) seq += 1
+        id = `help-sec-${seq}`
+        el.setAttribute('id', id)
+      }
+      usedIds.add(id)
+      entries.push({
+        id,
+        title,
+        page: oldPages.get(id) || 0,
+        level: Number(el.tagName.slice(1)) as 1 | 2 | 3
+      })
+    })
+
+    if (!entries.length) {
+      formData.toc = []
+      return
+    }
+
+    formData.content_html = root.innerHTML
+
+    if (keepOrder && formData.toc.length) {
+      const remaining = new Map(entries.map((entry) => [entry.id, entry]))
+      const ordered: HelpTocItem[] = []
+      for (const item of formData.toc) {
+        const entry = remaining.get(item.id)
+        if (!entry) continue
+        ordered.push(entry)
+        remaining.delete(item.id)
+      }
+      ordered.push(...remaining.values())
+      formData.toc = ordered
+    } else {
+      formData.toc = entries
+    }
+  }
+
+  /** 从正文提取目录 */
+  const handleExtractToc = () => {
+    if (!formData.content_html.trim()) {
+      ElMessage.warning('正文内容为空，无法提取目录')
+      return
+    }
+    syncTocFromHtml(true)
+    ElMessage.success(`目录已更新，共 ${formData.toc.length} 项`)
+  }
+
+  /** 按 id 在根节点中查找正文标题 */
+  const findHeading = (root: HTMLElement, id: string): HTMLElement | null =>
+    (Array.from(root.querySelectorAll('h1, h2, h3')).find(
+      (el) => el.id === id
+    ) as HTMLElement | undefined) || null
+
+  /** 修改目录标题时同步正文标题 */
+  const handleTocTitleChange = (item: HelpTocItem) => {
+    const title = item.title.trim()
+    const root = parseContentRoot(formData.content_html)
+    const heading = root ? findHeading(root, item.id) : null
+
+    if (!title) {
+      ElMessage.warning('目录标题不能为空')
+      item.title = heading?.textContent?.trim() || '未命名章节'
+      return
+    }
+    item.title = title
+    if (root && heading) {
+      heading.textContent = title
+      formData.content_html = root.innerHTML
+    }
+  }
+
+  /** 修改目录层级时同步正文标题标签（h1/h2/h3） */
+  const handleTocLevelChange = (item: HelpTocItem) => {
+    const root = parseContentRoot(formData.content_html)
+    const heading = root ? findHeading(root, item.id) : null
+    if (!root || !heading) return
+    const tag = `h${item.level}`
+    if (heading.tagName.toLowerCase() === tag) return
+
+    const next = root.ownerDocument.createElement(tag)
+    for (const attr of Array.from(heading.attributes)) {
+      next.setAttribute(attr.name, attr.value)
+    }
+    next.innerHTML = heading.innerHTML
+    heading.replaceWith(next)
+    formData.content_html = root.innerHTML
+  }
+
+  /** 调整目录顺序（仅影响前台目录展示顺序） */
+  const moveToc = (index: number, offset: number) => {
+    const target = index + offset
+    if (target < 0 || target >= formData.toc.length) return
+    const list = formData.toc.slice()
+    const [item] = list.splice(index, 1)
+    list.splice(target, 0, item)
+    formData.toc = list
+  }
+
+  /** 删除目录项（不删除正文标题） */
+  const removeToc = (index: number) => {
+    formData.toc = formData.toc.filter((_, i) => i !== index)
+  }
+
+  /** 添加目录项：在正文末尾追加一个 H2 标题 */
+  const handleAddToc = async () => {
+    try {
+      const { value } = await ElMessageBox.prompt('请输入目录标题', '添加目录项', {
+        confirmButtonText: '添加',
+        cancelButtonText: '取消',
+        inputPattern: /\S+/,
+        inputErrorMessage: '目录标题不能为空'
+      })
+      const title = String(value || '').trim()
+      if (!title) return
+
+      const root = parseContentRoot(formData.content_html)
+      if (!root) return
+
+      const usedIds = new Set(
+        Array.from(root.querySelectorAll('[id]')).map((el) => el.getAttribute('id') || '')
+      )
+      let seq = formData.toc.length
+      while (usedIds.has(`help-sec-${seq}`)) seq += 1
+      const id = `help-sec-${seq}`
+
+      const heading = root.ownerDocument.createElement('h2')
+      heading.setAttribute('id', id)
+      heading.textContent = title
+      root.appendChild(heading)
+
+      formData.content_html = root.innerHTML
+      formData.toc.push({ id, title, page: 0, level: 2 })
+      await nextTick()
+      scrollToToc(id)
+    } catch {
+      // 用户取消
+    }
+  }
+
+  /** 在预览区定位到指定标题 */
+  const scrollToToc = (id: string) => {
+    if (previewMode.value !== 'preview') previewMode.value = 'preview'
+    nextTick(() => {
+      const target = Array.from(
+        previewRef.value?.querySelectorAll<HTMLElement>('[id]') || []
+      ).find((el) => el.id === id)
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+
   /** 保存 */
   const handleSubmit = async () => {
     if (!formRef.value) return
@@ -696,6 +994,8 @@
           file_size: Number(formData.file_size) || 0,
           file_url: formData.file_url,
           content_html: formData.content_html,
+          toc: formData.toc,
+          page_count: formData.page_count,
           sort_order: formData.sort_order ?? 0,
           is_published: formData.is_published
         }
@@ -993,20 +1293,52 @@
     }
   }
 
-  .result-panel {
+  .editor-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 330px;
+    gap: 14px;
     width: 100%;
+    align-items: stretch;
+  }
+
+  .editor-panel,
+  .toc-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
     border: 1px solid var(--el-border-color-lighter);
     border-radius: 8px;
     overflow: hidden;
+    background: #fff;
   }
 
-  .result-toolbar {
+  .editor-panel-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     padding: 8px 12px;
     background: var(--el-fill-color-lighter);
     border-bottom: 1px solid var(--el-border-color-lighter);
+  }
+
+  .editor-panel-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+  }
+
+  .editor-panel-sub {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--el-text-color-secondary);
+  }
+
+  .editor-body {
+    height: 430px;
   }
 
   .result-tabs {
@@ -1032,11 +1364,6 @@
       color: var(--el-color-primary);
       background: var(--el-color-primary-light-9);
     }
-  }
-
-  .result-meta {
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
   }
 
   .html-preview {
@@ -1086,19 +1413,118 @@
 
     :deep(img) {
       max-width: 100%;
+      height: auto;
     }
   }
 
-  .form-preview {
-    max-height: 360px;
-    background: #fff;
+  .source-body {
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
   }
 
   .html-source-editor {
+    display: flex;
+    flex: 1;
+
     :deep(.el-textarea__inner) {
+      height: 100%;
+      resize: none;
       font-family: Consolas, Monaco, 'Courier New', monospace;
       font-size: 12px;
       line-height: 1.6;
+    }
+  }
+
+  .source-tip {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: var(--el-text-color-placeholder);
+  }
+
+  .toc-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    height: 430px;
+    padding: 10px;
+    overflow-y: auto;
+  }
+
+  .toc-item {
+    padding: 6px 8px;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 6px;
+    background: var(--el-fill-color-blank);
+
+    &.lv2 {
+      margin-left: 10px;
+    }
+
+    &.lv3 {
+      margin-left: 20px;
+    }
+  }
+
+  .toc-item-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .toc-level {
+    flex-shrink: 0;
+    width: 64px;
+  }
+
+  .toc-page {
+    font-size: 11px;
+    color: var(--el-text-color-placeholder);
+    white-space: nowrap;
+  }
+
+  .toc-actions {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+
+    :deep(.el-button) {
+      padding: 2px 4px;
+      font-size: 12px;
+    }
+  }
+
+  .toc-title-input {
+    margin-top: 6px;
+  }
+
+  .toc-empty {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 20px 12px;
+    font-size: 12px;
+    line-height: 1.6;
+    text-align: center;
+    color: var(--el-text-color-placeholder);
+  }
+
+  .toc-empty-icon {
+    font-size: 24px;
+  }
+
+  .toc-add {
+    width: calc(100% - 20px);
+    margin: 0 10px 10px;
+  }
+
+  @media (max-width: 1100px) {
+    .editor-grid {
+      grid-template-columns: 1fr;
     }
   }
 
@@ -1120,5 +1546,16 @@
     border: 1px solid var(--el-border-color-lighter);
     border-radius: 8px;
     background: #fff;
+  }
+</style>
+
+<style lang="scss">
+  /* 帮助文档编辑弹窗：内容较长时弹窗内部滚动 */
+  .help-edit-dialog {
+    .el-dialog__body {
+      max-height: 76vh;
+      padding-top: 8px;
+      overflow-y: auto;
+    }
   }
 </style>

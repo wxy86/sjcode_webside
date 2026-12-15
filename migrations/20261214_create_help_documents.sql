@@ -13,6 +13,8 @@ create table if not exists public.help_documents (
   file_size bigint not null default 0,
   file_url text not null default '',
   content_html text not null default '',
+  toc jsonb not null default '[]'::jsonb,
+  page_count integer not null default 0,
   sort_order integer not null default 0,
   is_published boolean not null default true,
   created_at timestamptz not null default now(),
@@ -23,6 +25,8 @@ comment on table public.help_documents is '帮助文档，由后台上传 PDF �
 comment on column public.help_documents.product_slug is '所属产品 slug，用于前台分组';
 comment on column public.help_documents.product_name is '所属产品名称（展示用）';
 comment on column public.help_documents.content_html is 'PDF 解析后的 HTML 正文';
+comment on column public.help_documents.toc is '帮助文档目录，结构：[{ id, title, page, level }]，level 1-3';
+comment on column public.help_documents.page_count is '来源 PDF 页数';
 comment on column public.help_documents.sort_order is '同一产品下的排序值，数字越小越靠前';
 
 create index if not exists help_documents_product_slug_idx on public.help_documents (product_slug);

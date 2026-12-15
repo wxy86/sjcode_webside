@@ -1,5 +1,12 @@
 import { supabase } from './supabase';
 
+export interface HelpTocItem {
+  id: string;
+  title: string;
+  page?: number;
+  level: 1 | 2 | 3;
+}
+
 export interface HelpDocument {
   id: string;
   product_slug: string;
@@ -10,6 +17,8 @@ export interface HelpDocument {
   file_size: number;
   file_url: string;
   content_html: string;
+  toc?: HelpTocItem[];
+  page_count?: number;
   sort_order: number;
   is_published: boolean;
   created_at?: string;
