@@ -34,6 +34,13 @@
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
       >
+        <!-- 角色列 -->
+        <template #role="{ row }">
+          <ElTag :type="getRoleConfig(row.role).type" effect="plain" round>
+            {{ getRoleConfig(row.role).text }}
+          </ElTag>
+        </template>
+
         <!-- 状态列 -->
         <template #status="{ row }">
           <ElTag :type="getUserStatusConfig(row.status).type" effect="light" round>
@@ -43,7 +50,11 @@
 
         <!-- 操作列 -->
         <template #operation="{ row }">
-          <ElDropdown trigger="hover" placement="bottom-end" @command="(cmd) => handleCommand(cmd, row)">
+          <ElDropdown
+            trigger="hover"
+            placement="bottom-end"
+            @command="(cmd) => handleCommand(cmd, row)"
+          >
             <ElButton class="more-btn" text>
               <ArtSvgIcon icon="ri:more-2-line" />
             </ElButton>
@@ -51,6 +62,9 @@
               <ElDropdownMenu>
                 <ElDropdownItem command="edit">
                   <ArtSvgIcon icon="ri:edit-line" class="mr-1" />编辑
+                </ElDropdownItem>
+                <ElDropdownItem command="resetPassword">
+                  <ArtSvgIcon icon="ri:lock-password-line" class="mr-1" />重置密码
                 </ElDropdownItem>
                 <ElDropdownItem command="delete" divided>
                   <ArtSvgIcon icon="ri:delete-bin-line" class="mr-1" />删除
@@ -65,6 +79,7 @@
       <UserDialog
         v-model:visible="dialogVisible"
         :type="dialogType"
+        :submitting="submitting"
         :user-data="currentUserData"
         @submit="handleDialogSubmit"
       />
@@ -79,59 +94,35 @@
   import UserDialog from './modules/user-dialog.vue'
   import { ElMessageBox } from 'element-plus'
   import { DialogType } from '@/types'
+  import { useUserStore } from '@/store/modules/user'
+  import {
+    createUser,
+    deleteUser,
+    fetchGetUserList,
+    resetUserPassword,
+    updateUser,
+    type AppUserPayload
+  } from '@/api/system-manage'
 
   defineOptions({ name: 'User' })
 
   type UserListItem = Api.SystemManage.UserListItem
 
-  // 用户列表演示数据（与参考设计保持一致）
-  const MOCK_USERS: UserListItem[] = [
-    { id: 1, avatar: '', status: '1', userName: 'Christopher', userGender: '男', nickName: 'Christopher', userPhone: '', userEmail: 'christopher.elcytjo@ioe.ir', userRoles: [], createBy: 'admin', createTime: '1991-03-22 17:06:15', updateBy: '', updateTime: '' },
-    { id: 2, avatar: '', status: '2', userName: 'Maria', userGender: '女', nickName: 'Maria', userPhone: '', userEmail: 'maria.cpdk@bsdtel.ki', userRoles: [], createBy: 'admin', createTime: '1973-10-26 00:16:31', updateBy: '', updateTime: '' },
-    { id: 3, avatar: '', status: '2', userName: 'Gary', userGender: '男', nickName: 'Gary', userPhone: '', userEmail: 'gary.oxfm@dpjbx.mil', userRoles: [], createBy: 'admin', createTime: '2011-08-01 04:55:28', updateBy: '', updateTime: '' },
-    { id: 4, avatar: '', status: '3', userName: 'Matthew', userGender: '男', nickName: 'Matthew', userPhone: '', userEmail: 'matthew.hnet@msja.sn', userRoles: [], createBy: 'admin', createTime: '2004-06-16 10:03:15', updateBy: '', updateTime: '' },
-    { id: 5, avatar: '', status: '3', userName: 'Jeffrey', userGender: '男', nickName: 'Jeffrey', userPhone: '', userEmail: 'jeffrey.tyxn@cprlk.np', userRoles: [], createBy: 'admin', createTime: '1999-01-22 00:32:42', updateBy: '', updateTime: '' },
-    { id: 6, avatar: '', status: '4', userName: 'Joseph', userGender: '男', nickName: 'Joseph', userPhone: '', userEmail: 'joseph.lofnk@knlw.an', userRoles: [], createBy: 'admin', createTime: '1989-06-28 20:47:00', updateBy: '', updateTime: '' },
-    { id: 7, avatar: '', status: '4', userName: 'Betty', userGender: '女', nickName: 'Betty', userPhone: '', userEmail: 'betty.leky@crec.td', userRoles: [], createBy: 'admin', createTime: '1971-11-19 17:03:50', updateBy: '', updateTime: '' },
-    { id: 8, avatar: '', status: '2', userName: 'Eric', userGender: '男', nickName: 'Eric', userPhone: '', userEmail: 'eric.lsgm@lrduynam.sa', userRoles: [], createBy: 'admin', createTime: '2024-04-07 02:51:57', updateBy: '', updateTime: '' }
-  ]
+  const userStore = useUserStore()
 
   /**
-   * 本地分页查询用户列表
+   * 远程分页查询用户列表
    */
   const fetchUserList = (
     params: Api.SystemManage.UserSearchParams
   ): Promise<Api.SystemManage.UserList> => {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        const current = Number(params.current) || 1
-        const size = Number(params.size) || 10
-        let list = [...MOCK_USERS]
-        if (params.userName) {
-          const keyword = String(params.userName).toLowerCase()
-          list = list.filter((item) => item.userName.toLowerCase().includes(keyword))
-        }
-        if (params.userEmail) {
-          const keyword = String(params.userEmail).toLowerCase()
-          list = list.filter((item) => item.userEmail.toLowerCase().includes(keyword))
-        }
-        if (params.status) {
-          list = list.filter((item) => item.status === params.status)
-        }
-        const total = list.length
-        resolve({
-          records: list.slice((current - 1) * size, current * size),
-          current,
-          size,
-          total
-        })
-      }, 200)
-    })
+    return fetchGetUserList(params, userStore.accessToken)
   }
 
   // 弹窗相关
   const dialogType = ref<DialogType>('add')
   const dialogVisible = ref(false)
+  const submitting = ref(false)
   const currentUserData = ref<Partial<UserListItem>>({})
 
   // 搜索栏显示状态
@@ -149,20 +140,32 @@
 
   // 用户状态配置
   const USER_STATUS_CONFIG = {
-    '1': { type: 'success' as const, text: '在线' },
-    '2': { type: 'info' as const, text: '离线' },
-    '3': { type: 'warning' as const, text: '异常' },
-    '4': { type: 'danger' as const, text: '封号' }
+    online: { type: 'success' as const, text: '在线' },
+    offline: { type: 'info' as const, text: '离线' },
+    abnormal: { type: 'warning' as const, text: '异常' },
+    banned: { type: 'danger' as const, text: '封号' }
   } as const
 
-  /**
-   * 获取用户状态配置
-   */
+  const ROLE_CONFIG = {
+    super: { type: 'danger' as const, text: '超级管理员' },
+    admin: { type: 'warning' as const, text: '管理员' },
+    user: { type: 'info' as const, text: '普通用户' }
+  } as const
+
   const getUserStatusConfig = (status: string) => {
     return (
       USER_STATUS_CONFIG[status as keyof typeof USER_STATUS_CONFIG] || {
         type: 'info' as const,
         text: '未知'
+      }
+    )
+  }
+
+  const getRoleConfig = (role?: string) => {
+    return (
+      ROLE_CONFIG[(role || 'user') as keyof typeof ROLE_CONFIG] || {
+        type: 'info' as const,
+        text: '普通用户'
       }
     )
   }
@@ -180,7 +183,6 @@
     handleCurrentChange,
     refreshData
   } = useTable({
-    // 核心配置
     core: {
       apiFn: fetchUserList,
       apiParams: {
@@ -188,14 +190,9 @@
         size: 10,
         ...searchForm.value
       },
-      // 自定义分页字段映射，未设置时将使用全局配置 tableConfig.ts 中的 paginationKey
-      // paginationKey: {
-      //   current: 'pageNum',
-      //   size: 'pageSize'
-      // },
       columnsFactory: () => [
-        { type: 'selection' }, // 勾选列
-        { type: 'globalIndex', width: 70, label: '序号', align: 'center' }, // 序号
+        { type: 'selection' },
+        { type: 'globalIndex', width: 70, label: '序号', align: 'center' },
         {
           prop: 'userName',
           label: '昵称',
@@ -207,6 +204,14 @@
           label: '邮箱',
           minWidth: 220,
           showOverflowTooltip: true
+        },
+        {
+          prop: 'role',
+          label: '角色',
+          width: 130,
+          align: 'center',
+          useSlot: true,
+          slotName: 'role'
         },
         {
           prop: 'status',
@@ -234,36 +239,25 @@
           label: '操作',
           width: 90,
           align: 'center',
-          fixed: 'right', // 固定列
+          fixed: 'right',
           useSlot: true,
           slotName: 'operation'
         }
       ]
     },
-    // 数据处理
     transform: {
-      // 数据转换器 - 替换头像
       dataTransformer: (records) => {
-        // 类型守卫检查
-        if (!Array.isArray(records)) {
-          console.warn('数据转换器: 期望数组类型，实际收到:', typeof records)
-          return []
-        }
-
-        // 使用本地头像替换接口返回的头像
-        return records.map((item, index: number) => {
-          return {
-            ...item,
-            avatar: ACCOUNT_TABLE_DATA[index % ACCOUNT_TABLE_DATA.length].avatar
-          }
-        })
+        if (!Array.isArray(records)) return []
+        return records.map((item, index: number) => ({
+          ...item,
+          avatar: item.avatar || ACCOUNT_TABLE_DATA[index % ACCOUNT_TABLE_DATA.length].avatar
+        }))
       }
     }
   })
 
   /**
    * 搜索处理
-   * @param params 参数
    */
   const handleSearch = (params: Api.SystemManage.UserSearchParams) => {
     replaceSearchParams(params)
@@ -284,14 +278,45 @@
   /**
    * 删除用户
    */
-  const deleteUser = (row: UserListItem): void => {
-    ElMessageBox.confirm(`确定要注销该用户吗？`, '注销用户', {
+  const deleteUserRow = (row: UserListItem): void => {
+    ElMessageBox.confirm(`确定要删除用户「${row.userName}」吗？删除后不可恢复。`, '删除用户', {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
       type: 'error'
-    }).then(() => {
-      ElMessage.success('注销成功')
     })
+      .then(async () => {
+        try {
+          await deleteUser(row.id, userStore.accessToken)
+          ElMessage.success('删除成功')
+          refreshData()
+        } catch (error) {
+          ElMessage.error(error instanceof Error ? error.message : '删除失败')
+        }
+      })
+      .catch(() => {})
+  }
+
+  /**
+   * 重置用户密码
+   */
+  const handleResetPassword = (row: UserListItem): void => {
+    ElMessageBox.prompt(`为用户「${row.userName}」设置新密码`, '重置密码', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      inputType: 'password',
+      inputPlaceholder: '请输入新密码（至少 6 位）',
+      inputPattern: /^.{6,}$/,
+      inputErrorMessage: '密码至少 6 位'
+    })
+      .then(async ({ value }) => {
+        try {
+          await resetUserPassword(row.id, value, userStore.accessToken)
+          ElMessage.success('密码重置成功')
+        } catch (error) {
+          ElMessage.error(error instanceof Error ? error.message : '重置密码失败')
+        }
+      })
+      .catch(() => {})
   }
 
   /**
@@ -301,19 +326,37 @@
     if (command === 'edit') {
       showDialog('edit', row)
     } else if (command === 'delete') {
-      deleteUser(row)
+      deleteUserRow(row)
+    } else if (command === 'resetPassword') {
+      handleResetPassword(row)
     }
   }
 
   /**
    * 处理弹窗提交事件
    */
-  const handleDialogSubmit = async () => {
+  const handleDialogSubmit = async (payload: AppUserPayload) => {
+    submitting.value = true
     try {
+      if (dialogType.value === 'add') {
+        await createUser(payload, userStore.accessToken)
+        ElMessage.success('添加成功')
+      } else {
+        const id = currentUserData.value.id
+        if (!id) throw new Error('用户信息缺失，请刷新后重试')
+        // 编辑时未填写密码则清空，保持原密码不变
+        const updatePayload: AppUserPayload = { ...payload }
+        if (!updatePayload.password) delete updatePayload.password
+        await updateUser(id, updatePayload, userStore.accessToken)
+        ElMessage.success('更新成功')
+      }
       dialogVisible.value = false
       currentUserData.value = {}
+      refreshData()
     } catch (error) {
-      console.error('提交失败:', error)
+      ElMessage.error(error instanceof Error ? error.message : '提交失败')
+    } finally {
+      submitting.value = false
     }
   }
 
@@ -321,7 +364,7 @@
    * 处理表格行选择变化
    */
   const handleSelectionChange = (selection: UserListItem[]): void => {
-    selectedRows.value = selection
+    selectedRows.value = selection as UserListItem[]
   }
 </script>
 

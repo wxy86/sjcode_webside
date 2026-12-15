@@ -145,6 +145,10 @@ export const useUserStore = defineStore(
       const currentUserId = info.value.userId
       if (currentUserId) {
         localStorage.setItem(StorageConfig.LAST_USER_ID_KEY, String(currentUserId))
+        // 通知 Supabase 将账号置为离线（失败不影响本地退出）
+        import('@/api/auth')
+          .then(({ fetchLogout }) => fetchLogout(String(currentUserId)))
+          .catch(() => {})
       }
 
       // 清空用户信息

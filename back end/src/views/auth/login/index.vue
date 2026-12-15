@@ -111,9 +111,8 @@
   import { useBrand } from '@/hooks/core/useBrand'
   import { useUserStore } from '@/store/modules/user'
   import { useI18n } from 'vue-i18n'
-  import { HttpError } from '@/utils/http/error'
   import { fetchLogin } from '@/api/auth'
-  import { ElNotification, type FormInstance, type FormRules } from 'element-plus'
+  import { ElMessage, ElNotification, type FormInstance, type FormRules } from 'element-plus'
   import { useSettingStore } from '@/store/modules/setting'
 
   defineOptions({ name: 'Login' })
@@ -219,18 +218,19 @@
       // 登录请求
       const { username, password } = formData
 
-      const { token, refreshToken } = await fetchLogin({
+      const { token, refreshToken, user } = await fetchLogin({
         userName: username,
         password
       })
 
-      // 验证token
-      if (!token) {
-        throw new Error('Login failed - no token received')
+      // 验证登录结果
+      if (!token || !user) {
+        throw new Error('登录失败，请稍后重试')
       }
 
-      // 存储 token 和登录状态
+      // 存储 token、用户信息和登录状态
       userStore.setToken(token, refreshToken)
+      userStore.setUserInfo(user)
       userStore.setLoginStatus(true)
 
       // 登录成功处理
@@ -240,14 +240,8 @@
       const redirect = route.query.redirect as string
       router.push(redirect || '/')
     } catch (error) {
-      // 处理 HttpError
-      if (error instanceof HttpError) {
-        // console.log(error.code)
-      } else {
-        // 处理非 HttpError
-        // ElMessage.error('登录失败，请稍后重试')
-        console.error('[Login] Unexpected error:', error)
-      }
+      ElMessage.error(error instanceof Error ? error.message : '登录失败，请稍后重试')
+      console.error('[Login] 登录失败:', error)
     } finally {
       loading.value = false
       resetDragVerify()

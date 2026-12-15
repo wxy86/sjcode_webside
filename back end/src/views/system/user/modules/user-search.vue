@@ -63,12 +63,12 @@
     set: (val) => emit('update:modelValue', val)
   })
 
-  // 状态选项
+  // 状态选项（与数据库 status 字段一致）
   const statusOptions = [
-    { label: '在线', value: '1' },
-    { label: '离线', value: '2' },
-    { label: '异常', value: '3' },
-    { label: '封号', value: '4' }
+    { label: '在线', value: 'online' },
+    { label: '离线', value: 'offline' },
+    { label: '异常', value: 'abnormal' },
+    { label: '封号', value: 'banned' }
   ]
 
   // 重置
