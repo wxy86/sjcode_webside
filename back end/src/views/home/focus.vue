@@ -305,7 +305,6 @@
   })
 
   watch(() => formData.image_url, () => { formImageError.value = false })
-  watch(() => imageDialogUrl.value, () => { dialogImageError.value = false })
 
   const formRules = {
     title: [{ required: true, message: '请输入标题', trigger: 'blur' }],
@@ -316,6 +315,8 @@
   const imageDialogVisible = ref(false)
   const imageDialogUrl = ref('')
   const imageDialogRow = ref<BannerView | null>(null)
+
+  watch(() => imageDialogUrl.value, () => { dialogImageError.value = false })
 
   const filteredFocus = computed(() => {
     const kw = searchKeyword.value.trim().toLowerCase()
