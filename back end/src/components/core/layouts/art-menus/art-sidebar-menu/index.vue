@@ -74,17 +74,7 @@
           background: getMenuTheme.background
         }"
       >
-        <ArtLogo v-if="!isDualMenu" class="logo" />
-
-        <p
-          :class="{ 'is-dual-menu-name': isDualMenu }"
-          :style="{
-            color: getMenuTheme.systemNameColor,
-            opacity: !menuOpen ? 0 : 1
-          }"
-        >
-          {{ AppConfig.systemInfo.name }}
-        </p>
+        <ArtLogo v-if="!isDualMenu" class="logo" :size="72" />
       </div>
       <ElScrollbar :style="scrollbarStyle">
         <ElMenu
@@ -129,7 +119,6 @@
 </template>
 
 <script setup lang="ts">
-  import AppConfig from '@/config'
   import { useSettingStore } from '@/store/modules/setting'
   import { MenuTypeEnum, MenuWidth } from '@/enums/appEnum'
   import { useMenuStore } from '@/store/modules/menu'
@@ -137,6 +126,7 @@
   import { handleMenuJump } from '@/utils/navigation'
   import SidebarSubmenu from './widget/SidebarSubmenu.vue'
   import { useCommon } from '@/hooks/core/useCommon'
+  import { useMenuActivePath } from '@/hooks/core/useMenuActivePath'
   import { useWindowSize, useTimeoutFn } from '@vueuse/core'
 
   defineOptions({ name: 'ArtSidebarMenu' })
@@ -175,12 +165,23 @@
   const isMobileScreen = computed(() => width.value < MOBILE_BREAKPOINT)
 
   // 路由相关
-  const firstLevelMenuPath = computed(() => route.matched[0]?.path)
-  const routerPath = computed(() => String(route.meta.activePath || route.path))
+  /** 当前激活的菜单路径（隐藏页面回退到可见的祖先菜单） */
+  const routerPath = useMenuActivePath()
 
   // 菜单数据
   const firstLevelMenus = computed(() => {
     return useMenuStore().menuList.filter((menu) => !menu.meta.isHide)
+  })
+
+  /** 当前路由所属的一级菜单路径（用于双列菜单高亮） */
+  const firstLevelMenuPath = computed(() => {
+    const firstPaths = new Set(firstLevelMenus.value.map((menu) => menu.path))
+    const matched = route.matched
+    for (let i = matched.length - 1; i >= 0; i--) {
+      const path = matched[i]?.path
+      if (path && firstPaths.has(path)) return path
+    }
+    return matched[0]?.path
   })
 
   const menuList = computed(() => {
@@ -213,7 +214,7 @@
     const isCollapsed = isDualMenu.value && !menuOpen.value
     return {
       transform: isCollapsed ? 'translateY(-50px)' : 'translateY(0)',
-      height: isCollapsed ? 'calc(100% + 50px)' : 'calc(100% - 60px)',
+      height: isCollapsed ? 'calc(100% + 50px)' : 'calc(100% - 88px)',
       transition: 'transform 0.3s ease'
     }
   })

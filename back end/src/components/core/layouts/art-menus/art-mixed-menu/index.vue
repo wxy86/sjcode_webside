@@ -58,6 +58,7 @@
   import { useThrottleFn } from '@vueuse/core'
   import { formatMenuTitle } from '@/utils/router'
   import { handleMenuJump } from '@/utils/navigation'
+  import { useMenuActivePath } from '@/hooks/core/useMenuActivePath'
   import type { AppRouteRecord } from '@/types/router'
 
   defineOptions({ name: 'ArtMixedMenu' })
@@ -73,8 +74,6 @@
   }
 
   type ScrollDirection = 'left' | 'right'
-
-  const route = useRoute()
 
   const props = withDefaults(defineProps<Props>(), {
     list: () => []
@@ -98,11 +97,9 @@
 
   /**
    * 获取当前激活路径
-   * 使用computed缓存，避免重复计算
+   * 隐藏页面会回退到菜单中可见的祖先菜单，保证选中态可见
    */
-  const currentActivePath = computed(() => {
-    return String(route.meta.activePath || route.path)
-  })
+  const currentActivePath = useMenuActivePath()
 
   /**
    * 判断菜单项是否为激活状态
@@ -112,19 +109,19 @@
    */
   const isMenuItemActive = (item: AppRouteRecord): boolean => {
     const activePath = currentActivePath.value
+    if (!activePath) return false
 
-    // 如果有子菜单，递归检查子菜单
-    if (item.children?.length) {
-      return item.children.some((child) => {
-        if (child.children?.length) {
-          return isMenuItemActive(child)
-        }
-        return child.path === activePath
-      })
+    // 当前项就是激活路径，或当前项位于激活路径之下（隐藏页面回退到祖先菜单）
+    if (item.path === activePath || item.path.startsWith(`${activePath}/`)) {
+      return true
     }
 
-    // 直接比较路径
-    return item.path === activePath
+    // 递归检查子菜单
+    if (item.children?.length) {
+      return item.children.some((child) => isMenuItemActive(child))
+    }
+
+    return false
   }
 
   /**

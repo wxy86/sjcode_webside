@@ -311,6 +311,8 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 - **API 层**：所有 Supabase 调用收敛在 `src/api/*.ts` / `lib/*.ts`，**组件里不允许直接 `supabase.from(...)`**。
 - **类型安全**：后台 `pnpm build` 会跑 `vue-tsc --noEmit`，类型错误会导致构建失败。
 - **文案**：界面文案用中文，提交信息也用中文。
+- **侧栏菜单**：一级菜单顺序由 `back end/src/router/modules/index.ts` 的 `routeModules` 决定，需与前台导航一致（首页 / 产品 / 服务 / 帮助 / 联系，公司新闻作为「首页」的子菜单挂在 `home.ts` 里，路由为 `/home/news/*`，旧地址 `/news/*` 由 `staticRoutes` 重定向）。
+- **菜单高亮**：新增隐藏页面（`isHide: true`）时不要手动配 `meta.activePath`，三个菜单组件（侧栏 / 顶栏 / 水平）统一走 `src/hooks/core/useMenuActivePath.ts`，会自动回退到菜单中可见的祖先菜单。
 - **不要**把 `node_modules/`、`.next/`、`out/`、`dist/`、`.env*`、私钥（`~/.ssh/id_*`）加入版本控制。
 
 ---

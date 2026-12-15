@@ -1,9 +1,9 @@
 ﻿import { AppRouteRecord } from '@/types/router'
 
 export const newsRoutes: AppRouteRecord = {
-  path: '/news',
+  // 相对路径：作为「首页」的二级菜单挂载，菜单路径校验要求非一级菜单不能以 / 开头
+  path: 'news',
   name: 'News',
-  component: '/index/index',
   meta: {
     title: '公司新闻',
     icon: 'ri:newspaper-line',
@@ -34,7 +34,7 @@ export const newsRoutes: AppRouteRecord = {
         icon: 'ri:add-circle-line',
         keepAlive: true,
         isHide: true,
-        activePath: '/news/list'
+        activePath: '/home/news/list'
       }
     }
   ]

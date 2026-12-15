@@ -54,6 +54,19 @@ export const staticRoutes: AppRouteRecordRaw[] = [
     component: () => import('@views/exception/500/index.vue'),
     meta: { title: '500', isHideTab: true }
   },
+  // 公司新闻已并入「首页」菜单，旧地址跳转到新地址
+  {
+    path: '/news/list',
+    name: 'NewsListLegacy',
+    redirect: '/home/news/list',
+    meta: { title: '新闻管理', isHideTab: true }
+  },
+  {
+    path: '/news/publish',
+    name: 'NewsPublishLegacy',
+    redirect: '/home/news/publish',
+    meta: { title: '发布新闻', isHideTab: true }
+  },
   {
     path: '/outside',
     component: () => import('@views/index/index.vue'),

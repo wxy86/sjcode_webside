@@ -28,6 +28,7 @@
   import type { AppRouteRecord } from '@/types/router'
   import HorizontalSubmenu from './widget/HorizontalSubmenu.vue'
   import { useSettingStore } from '@/store/modules/setting'
+  import { useMenuActivePath } from '@/hooks/core/useMenuActivePath'
 
   defineOptions({ name: 'ArtHorizontalMenu' })
 
@@ -38,8 +39,6 @@
     /** 菜单列表数据 */
     list: AppRouteRecord[]
   }
-
-  const route = useRoute()
 
   const props = withDefaults(defineProps<Props>(), {
     list: () => []
@@ -55,9 +54,9 @@
 
   /**
    * 当前激活的路由路径
-   * 用于菜单高亮显示
+   * 用于菜单高亮显示（隐藏页面回退到可见的祖先菜单）
    */
-  const routerPath = computed(() => String(route.meta.activePath || route.path))
+  const routerPath = useMenuActivePath()
 
   /**
    * 递归过滤菜单项，移除隐藏的菜单

@@ -1,9 +1,9 @@
 ﻿import { AppRouteRecord } from '@/types/router'
 import { homeRoutes } from './home'
 import { productRoutes } from './product'
+import { serviceRoutes } from './service'
 import { helpCenterRoutes } from './help-center'
 import { contactRoutes } from './contact'
-import { newsRoutes } from './news'
 import { systemRoutes } from './system'
 
 /**
@@ -12,7 +12,7 @@ import { systemRoutes } from './system'
 export const routeModules: AppRouteRecord[] = [
   homeRoutes,
   productRoutes,
-  newsRoutes,
+  serviceRoutes,
   helpCenterRoutes,
   contactRoutes,
   systemRoutes

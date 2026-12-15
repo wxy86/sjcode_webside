@@ -1,4 +1,5 @@
 import { AppRouteRecord } from '@/types/router'
+import { newsRoutes } from './news'
 
 // 首页路由（含首页概览 + 首页焦点管理）
 export const homeRoutes: AppRouteRecord = {
@@ -31,6 +32,8 @@ export const homeRoutes: AppRouteRecord = {
         icon: 'ri:star-line',
         keepAlive: true
       }
-    }
+    },
+    // 公司新闻收进首页下拉，与前台导航顺序保持一致（首页 / 产品 / 服务 / 帮助 / 联系）
+    newsRoutes
   ]
 }
