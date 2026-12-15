@@ -72,16 +72,26 @@ declare namespace Api {
     interface LoginResponse {
       token: string
       refreshToken: string
+      user: UserInfo
     }
 
     /** 用户信息 */
     interface UserInfo {
       buttons: string[]
       roles: string[]
-      userId: number
+      userId: string
       userName: string
+      nickName?: string
+      realName?: string
       email: string
       avatar?: string
+      avatarUrl?: string
+      phone?: string
+      gender?: string
+      address?: string
+      bio?: string
+      role?: 'super' | 'admin' | 'user'
+      status?: 'online' | 'offline' | 'abnormal' | 'banned'
     }
   }
 
@@ -92,19 +102,24 @@ declare namespace Api {
 
     /** 用户列表项 */
     interface UserListItem {
-      id: number
+      id: string
       avatar: string
       status: string
       userName: string
       userGender: string
       nickName: string
+      realName?: string
       userPhone: string
       userEmail: string
       userRoles: string[]
+      role?: string
+      address?: string
+      bio?: string
       createBy: string
       createTime: string
       updateBy: string
       updateTime: string
+      lastLoginAt?: string
     }
 
     /** 用户搜索参数 */

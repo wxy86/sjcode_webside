@@ -258,6 +258,63 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 数据访问：`back_end_api/contact-settings.ts`（`fetchContactSettings` / `saveContactSettings`）；
 前台读取：`Front end/lib/contact-settings.ts`，`Front end/app/contact/page.tsx` 四张卡片按此渲染，读不到时回退默认值。
 
+#### `public.app_users` — 用户账号表（后台用户管理 / 登录 / 个人中心 / 前台账号体系）
+
+| 列 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `id` | uuid **PK** | `gen_random_uuid()` | 主键（同时作为后台本地会话令牌） |
+| `nickname` | text **UNIQUE**(lower) | — | 昵称，登录可用昵称或邮箱 |
+| `real_name` | text | `''` | 真实姓名 |
+| `email` | text **UNIQUE**(lower) | — | 邮箱 |
+| `password_hash` | text | — | bcrypt 哈希（pgcrypto `crypt`），**不对外返回** |
+| `role` | text | `'user'` | `super` / `admin` / `user` |
+| `status` | text | `'offline'` | `online` / `offline` / `abnormal` / `banned` |
+| `avatar_url` | text | `''` | 头像地址 |
+| `phone` | text | `''` | 手机号 |
+| `gender` | text | `''` | 性别 |
+| `address` | text | `''` | 地址 |
+| `bio` | text | `''` | 个人介绍 |
+| `last_login_at` | timestamptz | `null` | 最近登录时间 |
+| `created_at` | timestamptz | `now()` | 创建时间 |
+| `updated_at` | timestamptz | `now()` | 更新时间 |
+
+建表 SQL：`migrations/20261216_create_app_users_and_auth.sql`（含 RPC 与预置账号：Super / Admin / User / demo，密码均为 `123456`）。
+
+**所有读写都通过 `security definer` RPC**，表本身对 `anon` / `authenticated` 无权限、RLS 开启：
+
+| RPC | 用途 |
+|---|---|
+| `auth_login(p_account, p_password)` | 登录（昵称或邮箱），返回脱敏用户信息并置为在线 |
+| `auth_register(p_nickname, p_email, p_password, p_code)` | 注册（需注册验证码） |
+| `auth_send_verification_code(p_email, p_purpose)` | 发送验证码（`register` / `reset_password`），演示环境直接返回验证码 |
+| `auth_verify_code(p_email, p_purpose, p_code)` | 校验验证码（不消费），找回密码第 2 步使用 |
+| `auth_reset_password(p_email, p_code, p_password)` | 重置密码 |
+| `auth_get_profile(p_user_id)` | 读取个人资料 |
+| `auth_update_profile(...)` | 修改个人资料 |
+| `auth_change_password(p_user_id, p_old_password, p_new_password)` | 修改密码 |
+| `auth_logout(p_user_id)` | 退出登录（在线 → 离线） |
+| `admin_list_users(...)` | 后台用户列表（需 `p_operator_id`） |
+| `admin_create_user(...)` / `admin_update_user(...)` | 后台新增 / 编辑用户（需 `p_operator_id`） |
+| `admin_delete_user(p_id, p_operator_id)` | 后台删除用户 |
+| `admin_reset_password(p_id, p_password, p_operator_id)` | 后台重置密码 |
+
+后台管理类 RPC 会通过 `_require_admin(p_operator_id)` 校验操作者角色（`super` / `admin`），
+且只有 `super` 能新增、修改、删除超级管理员账号。
+
+#### `public.email_verification_codes` — 邮箱验证码
+
+| 列 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `id` | uuid **PK** | `gen_random_uuid()` | 主键 |
+| `email` | text | — | 目标邮箱 |
+| `purpose` | text | — | `register` / `reset_password` |
+| `code` | text | — | 6 位验证码 |
+| `expires_at` | timestamptz | — | 过期时间（发送后 10 分钟） |
+| `used_at` | timestamptz | `null` | 使用时间（非空即失效） |
+| `created_at` | timestamptz | `now()` | 创建时间 |
+
+与 `app_users` 一样：**表不开放直接访问，只能通过上述 RPC 使用**。
+
 ### 4.3 行级安全（RLS）
 
 业务表 **RLS 均已开启**，策略如下：
@@ -284,10 +341,14 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 | contact_settings | `contact_settings_admin_insert` | INSERT | `true` | public |
 | contact_settings | `contact_settings_admin_update` | UPDATE | `true` | public |
 | contact_settings | `contact_settings_admin_delete` | DELETE | `true` | public |
+| app_users | — | — | — | 表无策略、权限全部收回，只能走 `security definer` RPC（`_require_admin` 校验操作者角色） |
+| email_verification_codes | — | — | — | 表无策略、权限全部收回，只能走 `security definer` RPC |
 
 > 🚨 **已知安全风险（待修复）**：`*_admin_*` 策略的条件是字面量 `true`，且角色为 `public`，意味着**任何拿到 anon key 的匿名访客都可以增删改 `news` 和 `banners`**。
-> 修复方向：给这些策略加上角色限制（例如限定为 `authenticated`），或改用 `auth.uid() IS NOT NULL` / 自定义 admin 判定函数；同时后台管理应接入 Supabase Auth 而非 Mock 登录。
+> 修复方向：给这些策略加上角色限制（例如限定为 `authenticated`），或改用 `auth.uid() IS NOT NULL` / 自定义 admin 判定函数。
 > **在修复前，不要往这两张表写入任何敏感数据，也不要把 anon key 当作访问控制手段。**
+> 用户表 `app_users` 已收紧：`anon` / `authenticated` 无表级权限、RLS 开启，密码哈希不会外泄，
+> 后台管理类 RPC 需携带管理员用户 ID 并通过 `_require_admin` 校验（但该 ID 由前端传入，仍建议后续接入 Supabase Auth 会话）。
 
 ### 4.4 存储（Storage）
 
@@ -310,7 +371,7 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 | 产品分类 | 后台产品表单下拉 / 分类管理页 | 后台「系统管理 → 产品分类」 | 表不存在时自动降级为本机 localStorage |
 | 帮助文档 | `Front end/lib/help.ts`（只取 `is_published = true`） | 后台「帮助」上传 PDF → 解析 → `help_documents` | 前台按产品分组、按 `sort_order` 排序；正文直接渲染 `content_html` |
 | 联系信息 | `Front end/lib/contact-settings.ts`（地址 / 咨询时间 / 邮件 / 电话，失败回退默认值） | 后台「联系管理 → 联系信息」保存 → `contact_settings` | 单行配置 `id = 'default'`，前台「联系我们」四张卡片展示 |
-| 用户/登录 | localStorage（前台）+ Mock API（后台） | — | 无数据库表 |
+| 用户/登录 | 前台 `Front end/lib/auth.ts`（RPC：登录 / 注册 / 验证码 / 找回密码）<br>后台 `back_end_api/auth.ts`（RPC：登录 / 个人信息 / 改密） | `app_users`（密码哈希）+ `email_verification_codes` | 前台会话存 localStorage（`auth_user`），后台会话令牌即用户 ID；后台用户管理走 `back_end_api/system-manage.ts`（RPC：列表 / 新增 / 编辑 / 删除 / 重置密码） |
 
 ### 4.6 修改数据库时的规则
 
