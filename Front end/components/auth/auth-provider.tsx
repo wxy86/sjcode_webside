@@ -3,16 +3,26 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { SliderCaptcha } from './slider-captcha';
+import {
+  getProfile,
+  loginAccount,
+  logoutAccount,
+  resetPassword,
+  sendVerificationCode,
+  verifyResetCode,
+  type AuthUser,
+} from '@/lib/auth';
 
 type AuthView = 'login' | 'forgot';
 
 interface AuthContextValue {
   isAuthenticated: boolean;
+  user: AuthUser | null;
   openAuth: (view?: AuthView) => void;
   closeAuth: () => void;
   authView: AuthView;
   setAuthView: (view: AuthView) => void;
-  login: (username: string) => void;
+  login: (user: AuthUser) => void;
   logout: () => void;
 }
 
@@ -20,16 +30,62 @@ const AuthContext = React.createContext<AuthContextValue | null>(null);
 
 const AUTH_EVENT = 'auth:open';
 const AUTH_VIEW_EVENT = 'auth:view';
+const AUTH_STORAGE_KEY = 'auth_user';
+
+function readStoredUser(): AuthUser | null {
+  try {
+    const stored = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!stored) return null;
+    const parsed = JSON.parse(stored);
+    if (parsed && typeof parsed === 'object' && parsed.id) return parsed as AuthUser;
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+    return null;
+  } catch {
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+    return null;
+  }
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = React.useState<AuthUser | null>(null);
   const [isAuthenticated, setIsAuthenticated] = React.useState(false);
   const [authView, setAuthView] = React.useState<AuthView>('login');
   const [isModalOpen, setIsModalOpen] = React.useState(false);
 
-  // Load from localStorage on mount
+  const login = React.useCallback((nextUser: AuthUser) => {
+    setUser(nextUser);
+    setIsAuthenticated(true);
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextUser));
+    setIsModalOpen(false);
+  }, []);
+
+  const logout = React.useCallback(() => {
+    setUser((current) => {
+      if (current?.id) {
+        logoutAccount(current.id).catch(() => {});
+      }
+      return null;
+    });
+    setIsAuthenticated(false);
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+  }, []);
+
+  // Restore session from localStorage and refresh profile from Supabase
   React.useEffect(() => {
-    const stored = localStorage.getItem('auth_user');
-    if (stored) setIsAuthenticated(true);
+    const stored = readStoredUser();
+    if (!stored) return;
+    setUser(stored);
+    setIsAuthenticated(true);
+    getProfile(stored.id)
+      .then((fresh) => {
+        setUser(fresh);
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(fresh));
+      })
+      .catch(() => {
+        setUser(null);
+        setIsAuthenticated(false);
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+      });
   }, []);
 
   // Listen for custom events (allow any component to trigger modal)
@@ -60,20 +116,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsModalOpen(false);
   }, []);
 
-  const login = React.useCallback((username: string) => {
-    setIsAuthenticated(true);
-    localStorage.setItem('auth_user', username);
-    setIsModalOpen(false);
-  }, []);
-
-  const logout = React.useCallback(() => {
-    setIsAuthenticated(false);
-    localStorage.removeItem('auth_user');
-  }, []);
-
   const value = React.useMemo<AuthContextValue>(
     () => ({
       isAuthenticated,
+      user,
       openAuth,
       closeAuth,
       authView,
@@ -81,7 +127,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       login,
       logout,
     }),
-    [isAuthenticated, openAuth, closeAuth, authView, login, logout]
+    [isAuthenticated, user, openAuth, closeAuth, authView, login, logout]
   );
 
   return (
@@ -161,7 +207,7 @@ function LoginView({
 }: {
   slidePassed: boolean;
   setSlidePassed: (v: boolean) => void;
-  onLogin: (username: string) => void;
+  onLogin: (user: AuthUser) => void;
   onSwitchView: (view: AuthView) => void;
   onClose: () => void;
 }) {
@@ -171,39 +217,31 @@ function LoginView({
   const [error, setError] = React.useState('');
   const [loading, setLoading] = React.useState(false);
 
-  // 加载已保存的账号密码（仅恢复有效的演示账号）
+  // 加载已保存的账号密码
   React.useEffect(() => {
     const saved = localStorage.getItem('auth_credentials');
     if (saved) {
       try {
         const data = JSON.parse(saved);
-        if (data.username && VALID_ACCOUNTS[data.username] !== undefined) {
-          if (data.username) setUsername(data.username);
-          if (data.password) setPassword(data.password);
-          if (data.remember) setRemember(true);
-        } else {
-          localStorage.removeItem('auth_credentials');
-        }
-      } catch {}
+        if (data.username) setUsername(data.username);
+        if (data.password) setPassword(data.password);
+        if (data.remember !== undefined) setRemember(Boolean(data.remember));
+      } catch {
+        localStorage.removeItem('auth_credentials');
+      }
     }
   }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!username.trim()) return setError('请输入用户名');
+    if (!username.trim()) return setError('请输入用户名或邮箱');
     if (!password) return setError('请输入密码');
     if (!slidePassed) return setError('请先完成滑动验证');
 
-    // 验证预设账号
-    if (VALID_ACCOUNTS[username.trim()] !== password) {
-      setError('用户名或密码错误');
-      return;
-    }
-
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
+    try {
+      const user = await loginAccount(username.trim(), password);
       // 记住密码
       if (remember) {
         localStorage.setItem('auth_credentials', JSON.stringify({
@@ -214,13 +252,18 @@ function LoginView({
       } else {
         localStorage.removeItem('auth_credentials');
       }
-      onLogin(username.trim());
-    }, 600);
+      onLogin(user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '登录失败，请稍后重试');
+      setSlidePassed(false);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div>
-      <h2 className="text-2xl font-bold text-center mb-2">用户登陆</h2>
+      <h2 className="text-2xl font-bold text-center mb-2">用户登录</h2>
       <p className="text-sm text-muted-foreground text-center mb-6">
         访问帮助中心需要先登录账号
       </p>
@@ -228,7 +271,7 @@ function LoginView({
         <div>
           <input
             type="text"
-            placeholder="用户名（演示账号: demo）"
+            placeholder="用户名或邮箱（演示账号: demo）"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             className="w-full h-10 px-3 rounded-md border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
@@ -247,6 +290,7 @@ function LoginView({
         {/* Sliding captcha */}
         <div>
           <SliderCaptcha
+            key={slidePassed ? 'passed' : 'pending'}
             onSuccess={() => setSlidePassed(true)}
             onFail={() => setSlidePassed(false)}
           />
@@ -277,7 +321,7 @@ function LoginView({
           }}
           className="w-full text-center text-xs text-muted-foreground hover:text-foreground transition-colors"
         >
-          使用演示账号一键登录（demo / 123456）
+          使用演示账号一键填充（demo / 123456）
         </button>
 
         <button
@@ -320,6 +364,8 @@ function ForgotView({
   const [newPassword, setNewPassword] = React.useState('');
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [error, setError] = React.useState('');
+  const [codeHint, setCodeHint] = React.useState('');
+  const [success, setSuccess] = React.useState(false);
   const [countdown, setCountdown] = React.useState(0);
   const [loading, setLoading] = React.useState(false);
 
@@ -329,40 +375,72 @@ function ForgotView({
     return () => clearTimeout(t);
   }, [countdown]);
 
-  const sendCode = () => {
-    if (countdown > 0) return;
+  const requestCode = async () => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError('请输入有效的邮箱地址');
-      return;
+      return false;
     }
     setError('');
-    setCountdown(60);
-    setStep(2);
+    setLoading(true);
+    try {
+      const result = await sendVerificationCode(email.trim(), 'reset_password');
+      setCodeHint(result.code || '');
+      setCountdown(60);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '发送验证码失败，请稍后重试');
+      return false;
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleVerifyCode = (e: React.FormEvent) => {
+  const sendCode = async () => {
+    if (countdown > 0 || loading) return;
+    const ok = await requestCode();
+    if (ok) setStep(2);
+  };
+
+  const handleResend = async () => {
+    if (countdown > 0 || loading) return;
+    const ok = await requestCode();
+    if (ok) setCode('');
+  };
+
+  const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError('请输入有效的邮箱地址');
     if (!code || code.length !== 6) return setError('请输入 6 位验证码');
-    setStep(3);
+    setLoading(true);
+    try {
+      await verifyResetCode(email.trim(), code);
+      setStep(3);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '验证码校验失败');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleResetPassword = (e: React.FormEvent) => {
+  const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     if (newPassword.length < 6) return setError('密码至少 6 位');
     if (newPassword !== confirmPassword) return setError('两次密码不一致');
 
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setError('');
-      // Reset and go back to login
+    try {
+      await resetPassword(email.trim(), code, newPassword);
+      setSuccess(true);
       setTimeout(() => {
         onSwitchView('login');
-      }, 800);
-    }, 600);
+      }, 1200);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '密码重置失败，请稍后重试');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -410,9 +488,10 @@ function ForgotView({
           {error && <div className="text-sm text-destructive">{error}</div>}
           <button
             type="submit"
-            className="w-full h-10 rounded-lg bg-gradient-to-r from-primary to-sky-500 text-primary-foreground text-sm font-medium shadow-md shadow-primary/25 transition-all hover:brightness-110"
+            disabled={loading || countdown > 0}
+            className="w-full h-10 rounded-lg bg-gradient-to-r from-primary to-sky-500 text-primary-foreground text-sm font-medium shadow-md shadow-primary/25 transition-all hover:brightness-110 disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            {countdown > 0 ? `${countdown}s 后重发` : '发送验证码'}
+            {loading ? '发送中...' : countdown > 0 ? `${countdown}s 后重发` : '发送验证码'}
           </button>
         </form>
       )}
@@ -422,6 +501,18 @@ function ForgotView({
           <p className="text-sm text-muted-foreground text-center">
             验证码已发送至 <span className="text-foreground">{email}</span>
           </p>
+          {codeHint && (
+            <div className="rounded-md bg-primary/10 px-3 py-2 text-center text-xs text-primary">
+              演示环境验证码：<span className="font-semibold tracking-widest">{codeHint}</span>
+              <button
+                type="button"
+                onClick={() => setCode(codeHint)}
+                className="ml-2 underline underline-offset-2"
+              >
+                填入
+              </button>
+            </div>
+          )}
           <input
             type="text"
             placeholder="请输入 6 位验证码"
@@ -432,14 +523,15 @@ function ForgotView({
           {error && <div className="text-sm text-destructive">{error}</div>}
           <button
             type="submit"
-            className="w-full h-10 rounded-lg bg-gradient-to-r from-primary to-sky-500 text-primary-foreground text-sm font-medium shadow-md shadow-primary/25 transition-all hover:brightness-110"
+            disabled={loading}
+            className="w-full h-10 rounded-lg bg-gradient-to-r from-primary to-sky-500 text-primary-foreground text-sm font-medium shadow-md shadow-primary/25 transition-all hover:brightness-110 disabled:opacity-60"
           >
-            下一步
+            {loading ? '校验中...' : '下一步'}
           </button>
           <button
             type="button"
-            onClick={() => setCountdown(60)}
-            disabled={countdown > 0}
+            onClick={handleResend}
+            disabled={loading || countdown > 0}
             className="w-full h-9 text-sm text-muted-foreground hover:text-foreground disabled:opacity-60"
           >
             {countdown > 0 ? `${countdown}s 后重新发送` : '重新发送验证码'}
@@ -467,17 +559,18 @@ function ForgotView({
             className="w-full h-10 px-3 rounded-md border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
           />
           {error && <div className="text-sm text-destructive">{error}</div>}
-          {loading && (
+          {success && (
             <div className="text-sm text-green-600 text-center">
               密码重置成功！即将返回登录...
             </div>
           )}
-          {!loading && (
+          {!success && (
             <button
               type="submit"
-              className="w-full h-10 rounded-lg bg-gradient-to-r from-primary to-sky-500 text-primary-foreground text-sm font-medium shadow-md shadow-primary/25 transition-all hover:brightness-110"
+              disabled={loading}
+              className="w-full h-10 rounded-lg bg-gradient-to-r from-primary to-sky-500 text-primary-foreground text-sm font-medium shadow-md shadow-primary/25 transition-all hover:brightness-110 disabled:opacity-60"
             >
-              重置密码
+              {loading ? '提交中...' : '重置密码'}
             </button>
           )}
         </form>
@@ -501,13 +594,6 @@ export function useAuth() {
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');
   return ctx;
 }
-
-// 预设演示账号
-const VALID_ACCOUNTS: Record<string, string> = {
-  demo: '123456',
-};
-
-export { VALID_ACCOUNTS };
 
 // Dispatch helper for non-React contexts
 export function openAuthModal(view?: AuthView) {

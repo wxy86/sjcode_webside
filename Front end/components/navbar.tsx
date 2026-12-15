@@ -25,7 +25,7 @@ export function Navbar() {
   const [brand, setBrand] = React.useState<BrandSettings | null>(null);
   const pathname = usePathname();
   const router = useRouter();
-  const { isAuthenticated, openAuth, logout } = useAuth();
+  const { isAuthenticated, user, openAuth, logout } = useAuth();
 
   // 加载品牌配置（logo + 名称）
   React.useEffect(() => {
@@ -125,7 +125,9 @@ export function Navbar() {
           {/* Auth button area */}
           {isAuthenticated ? (
             <div className="hidden md:flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Hi, 👋</span>
+              <span className="text-sm text-muted-foreground">
+                Hi, {user?.nickname || '👋'}
+              </span>
               <Button variant="outline" size="sm" onClick={logout}>
                 退出
               </Button>

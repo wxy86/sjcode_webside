@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Mail, ShieldCheck, Lock, ChevronRight, ArrowLeft, User } from 'lucide-react';
 import { useAuth } from '@/components/auth/auth-provider';
+import { registerAccount, sendVerificationCode } from '@/lib/auth';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -18,7 +19,9 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [agree, setAgree] = React.useState(false);
   const [error, setError] = React.useState('');
+  const [codeHint, setCodeHint] = React.useState('');
   const [countdown, setCountdown] = React.useState(0);
+  const [sending, setSending] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
 
   React.useEffect(() => {
@@ -27,21 +30,33 @@ export default function RegisterPage() {
     return () => clearTimeout(t);
   }, [countdown]);
 
-  const sendCode = () => {
-    if (countdown > 0) return;
+  const sendCode = async () => {
+    if (countdown > 0 || sending) return;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError('请输入有效的邮箱地址');
       return;
     }
     setError('');
-    setCountdown(60);
+    setSending(true);
+    try {
+      const result = await sendVerificationCode(email.trim(), 'register');
+      setCodeHint(result.code || '');
+      setCountdown(60);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '发送验证码失败，请稍后重试');
+    } finally {
+      setSending(false);
+    }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
     if (!nickname.trim()) return setError('请输入昵称');
+    if (nickname.trim().length < 2 || nickname.trim().length > 20) {
+      return setError('昵称长度需为 2-20 个字符');
+    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError('请输入有效的邮箱地址');
     if (!code || code.length !== 6) return setError('请输入 6 位验证码');
     if (password.length < 6) return setError('密码至少 6 位');
@@ -49,11 +64,20 @@ export default function RegisterPage() {
     if (!agree) return setError('请先同意用户协议');
 
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      login(email);
+    try {
+      const user = await registerAccount({
+        nickname: nickname.trim(),
+        email: email.trim(),
+        password,
+        code,
+      });
+      login(user);
       router.push('/');
-    }, 800);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '注册失败，请稍后重试');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const inputClass =
@@ -73,7 +97,7 @@ export default function RegisterPage() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, ease: 'easeOut' }}
-          className="w-full overflow-hidden rounded-2xl border border-border/70 bg-background px-7 pb-8 pt-7 shadow-lg shadow-primary/5"
+          className="relative w-full overflow-hidden rounded-2xl border border-border/70 bg-background px-7 pb-8 pt-7 shadow-lg shadow-primary/5"
         >
         {/* 顶部渐变装饰条 */}
         <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-sky-500 to-cyan-400" />
@@ -97,7 +121,7 @@ export default function RegisterPage() {
               <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 type="text"
-                placeholder="请输入昵称"
+                placeholder="请输入昵称（2-20 个字符）"
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
                 className={inputClass}
@@ -134,12 +158,24 @@ export default function RegisterPage() {
               <button
                 type="button"
                 onClick={sendCode}
-                disabled={countdown > 0}
+                disabled={countdown > 0 || sending}
                 className="h-10 whitespace-nowrap rounded-md border px-3 text-xs font-medium transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {countdown > 0 ? `${countdown}s` : '获取验证码'}
+                {sending ? '发送中...' : countdown > 0 ? `${countdown}s` : '获取验证码'}
               </button>
             </div>
+            {codeHint && (
+              <div className="flex items-center gap-2 rounded-md bg-primary/10 px-3 py-2 text-xs text-primary">
+                <span>演示环境验证码：<span className="font-semibold tracking-widest">{codeHint}</span></span>
+                <button
+                  type="button"
+                  onClick={() => setCode(codeHint)}
+                  className="ml-auto underline underline-offset-2"
+                >
+                  填入
+                </button>
+              </div>
+            )}
           </div>
 
           {/* 设置密码 */}

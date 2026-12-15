@@ -1,0 +1,94 @@
+import { supabase } from './supabase';
+
+export type AuthUserRole = 'super' | 'admin' | 'user';
+export type AuthUserStatus = 'online' | 'offline' | 'abnormal' | 'banned';
+export type VerificationPurpose = 'register' | 'reset_password';
+
+export interface AuthUser {
+  id: string;
+  nickname: string;
+  real_name: string;
+  email: string;
+  role: AuthUserRole;
+  status: AuthUserStatus;
+  avatar_url: string;
+  phone: string;
+  gender: string;
+  address: string;
+  bio: string;
+  last_login_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SendCodeResult {
+  ok: boolean;
+  code?: string;
+  expires_in?: number;
+  message?: string;
+}
+
+async function callRpc<T>(name: string, params: Record<string, unknown> = {}): Promise<T> {
+  const { data, error } = await supabase.rpc(name, params);
+  if (error) throw new Error(error.message || '请求失败，请稍后重试');
+  return data as T;
+}
+
+/** 发送邮箱验证码（注册 / 找回密码） */
+export function sendVerificationCode(email: string, purpose: VerificationPurpose) {
+  return callRpc<SendCodeResult>('auth_send_verification_code', {
+    p_email: email,
+    p_purpose: purpose,
+  });
+}
+
+/** 校验找回密码验证码（不消费验证码） */
+export function verifyResetCode(email: string, code: string) {
+  return callRpc<{ ok: boolean }>('auth_verify_code', {
+    p_email: email,
+    p_purpose: 'reset_password',
+    p_code: code,
+  });
+}
+
+/** 注册账号 */
+export function registerAccount(payload: {
+  nickname: string;
+  email: string;
+  password: string;
+  code: string;
+}) {
+  return callRpc<AuthUser>('auth_register', {
+    p_nickname: payload.nickname,
+    p_email: payload.email,
+    p_password: payload.password,
+    p_code: payload.code,
+  });
+}
+
+/** 登录（支持昵称或邮箱） */
+export function loginAccount(account: string, password: string) {
+  return callRpc<AuthUser>('auth_login', {
+    p_account: account,
+    p_password: password,
+  });
+}
+
+/** 获取用户资料 */
+export function getProfile(userId: string) {
+  return callRpc<AuthUser>('auth_get_profile', { p_user_id: userId });
+}
+
+/** 退出登录 */
+export function logoutAccount(userId: string) {
+  return callRpc<{ ok: boolean }>('auth_logout', { p_user_id: userId });
+}
+
+/** 重置密码（忘记密码） */
+export function resetPassword(email: string, code: string, password: string) {
+  return callRpc<{ ok: boolean }>('auth_reset_password', {
+    p_email: email,
+    p_code: code,
+    p_password: password,
+  });
+}
