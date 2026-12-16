@@ -57,8 +57,8 @@
             label-position="top"
           >
             <ElRow>
-              <ElFormItem label="姓名" prop="realName">
-                <ElInput v-model="form.realName" :disabled="!isEdit" placeholder="请输入姓名" />
+              <ElFormItem label="昵称" prop="nickname">
+                <ElInput v-model="form.nickname" :disabled="!isEdit" placeholder="请输入昵称" />
               </ElFormItem>
               <ElFormItem label="性别" prop="gender" class="ml-5">
                 <ElSelect
@@ -78,19 +78,16 @@
             </ElRow>
 
             <ElRow>
-              <ElFormItem label="昵称" prop="nickname">
-                <ElInput v-model="form.nickname" :disabled="!isEdit" placeholder="请输入昵称" />
-              </ElFormItem>
-              <ElFormItem label="邮箱" prop="email" class="ml-5">
+              <ElFormItem label="邮箱" prop="email">
                 <ElInput v-model="form.email" :disabled="!isEdit" placeholder="请输入邮箱" />
+              </ElFormItem>
+              <ElFormItem label="手机" prop="phone" class="ml-5">
+                <ElInput v-model="form.phone" :disabled="!isEdit" placeholder="请输入手机号" />
               </ElFormItem>
             </ElRow>
 
             <ElRow>
-              <ElFormItem label="手机" prop="phone">
-                <ElInput v-model="form.phone" :disabled="!isEdit" placeholder="请输入手机号" />
-              </ElFormItem>
-              <ElFormItem label="地址" prop="address" class="ml-5">
+              <ElFormItem label="地址" prop="address" class="!w-full">
                 <ElInput v-model="form.address" :disabled="!isEdit" placeholder="请输入地址" />
               </ElFormItem>
             </ElRow>
@@ -121,7 +118,7 @@
         </div>
 
         <div class="art-card-sm my-5">
-          <h1 class="p-4 text-xl font-normal border-b border-g-300">更改密码</h1>
+          <h1 class="p-4 text-xl font-normal border-b border-g-300">修改密码</h1>
 
           <ElForm
             ref="pwdFormRef"
@@ -135,42 +132,47 @@
               <ElInput
                 v-model="pwdForm.oldPassword"
                 type="password"
-                :disabled="!isEditPwd"
+                placeholder="请输入当前密码"
                 show-password
                 autocomplete="current-password"
               />
             </ElFormItem>
 
             <ElFormItem label="新密码" prop="newPassword">
-              <ElInput
-                v-model="pwdForm.newPassword"
-                type="password"
-                :disabled="!isEditPwd"
-                show-password
-                autocomplete="new-password"
-              />
+              <div class="w-full">
+                <ElInput
+                  v-model="pwdForm.newPassword"
+                  type="password"
+                  placeholder="至少 6 位"
+                  show-password
+                  autocomplete="new-password"
+                />
+                <p class="mt-1.5 text-xs leading-relaxed text-g-500">
+                  密码要求：长度至少 6
+                  位，建议同时包含字母、数字和符号，避免使用生日、手机号等易猜信息。
+                </p>
+              </div>
             </ElFormItem>
 
             <ElFormItem label="确认新密码" prop="confirmPassword">
               <ElInput
                 v-model="pwdForm.confirmPassword"
                 type="password"
-                :disabled="!isEditPwd"
+                placeholder="再次输入新密码"
                 show-password
                 autocomplete="new-password"
               />
             </ElFormItem>
 
-            <div class="flex-c justify-end gap-3 [&_.el-button]:!w-27.5">
-              <ElButton v-if="isEditPwd" @click="cancelEditPwd">取消</ElButton>
+            <div class="flex-c justify-start">
               <ElButton
                 type="primary"
-                class="w-22.5"
+                class="w-27.5"
                 v-ripple
                 :loading="savingPwd"
-                @click="editPwd"
+                @click="submitPwd"
               >
-                {{ isEditPwd ? '保存' : '编辑' }}
+                确认修改
               </ElButton>
             </div>
           </ElForm>
@@ -191,7 +193,6 @@
   const userInfo = computed(() => userStore.getUserInfo)
 
   const isEdit = ref(false)
-  const isEditPwd = ref(false)
   const savingProfile = ref(false)
   const savingPwd = ref(false)
   const ruleFormRef = ref<FormInstance>()
@@ -208,7 +209,6 @@
    * 用户信息表单
    */
   const form = reactive({
-    realName: '',
     nickname: '',
     email: '',
     phone: '',
@@ -230,7 +230,6 @@
    * 表单验证规则
    */
   const rules = reactive<FormRules>({
-    realName: [{ max: 50, message: '长度不能超过 50 个字符', trigger: 'blur' }],
     nickname: [
       { required: true, message: '请输入昵称', trigger: 'blur' },
       { min: 2, max: 20, message: '长度在 2 到 20 个字符', trigger: 'blur' }
@@ -257,7 +256,7 @@
     oldPassword: [{ required: true, message: '请输入当前密码', trigger: 'blur' }],
     newPassword: [
       { required: true, message: '请输入新密码', trigger: 'blur' },
-      { min: 6, message: '新密码至少 6 位', trigger: 'blur' }
+      { min: 6, message: '密码长度至少 6 位', trigger: 'blur' }
     ],
     confirmPassword: [
       { required: true, message: '请再次输入新密码', trigger: 'blur' },
@@ -285,7 +284,6 @@
   const fillForm = () => {
     const info = userInfo.value
     Object.assign(form, {
-      realName: info.realName || '',
       nickname: info.userName || '',
       email: info.email || '',
       phone: info.phone || '',
@@ -328,7 +326,7 @@
     try {
       const updated = await updateProfile(userStore.accessToken, {
         nickname: form.nickname.trim(),
-        real_name: form.realName.trim(),
+        real_name: form.nickname.trim(),
         phone: form.phone.trim(),
         gender: form.gender,
         address: form.address.trim(),
@@ -354,16 +352,9 @@
   }
 
   /**
-   * 切换密码编辑状态 / 保存
+   * 提交修改密码
    */
-  const editPwd = async () => {
-    if (!isEditPwd.value) {
-      pwdForm.oldPassword = ''
-      pwdForm.newPassword = ''
-      pwdForm.confirmPassword = ''
-      isEditPwd.value = true
-      return
-    }
+  const submitPwd = async () => {
     if (!pwdFormRef.value) return
     const valid = await pwdFormRef.value.validate().catch(() => false)
     if (!valid) return
@@ -375,19 +366,11 @@
       pwdForm.oldPassword = ''
       pwdForm.newPassword = ''
       pwdForm.confirmPassword = ''
-      isEditPwd.value = false
+      nextTick(() => pwdFormRef.value?.clearValidate())
     } catch (error) {
       ElMessage.error(error instanceof Error ? error.message : '密码修改失败')
     } finally {
       savingPwd.value = false
     }
-  }
-
-  const cancelEditPwd = () => {
-    pwdForm.oldPassword = ''
-    pwdForm.newPassword = ''
-    pwdForm.confirmPassword = ''
-    isEditPwd.value = false
-    nextTick(() => pwdFormRef.value?.clearValidate())
   }
 </script>

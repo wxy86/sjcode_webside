@@ -17,10 +17,10 @@ where lower(email) in (
   'demo@sjcode.com'
 );
 
--- 业主超级管理员账号（密码 wxy155897，首次登录后请在个人中心修改）
+-- 业主超级管理员账号（昵称/姓名均为“超级管理员”，密码 wxy155897，首次登录后请在个人中心修改）
 insert into public.app_users (nickname, real_name, email, password_hash, role, status)
 select
-  'wxy155897',
+  '超级管理员',
   '超级管理员',
   'wxy155897@qq.com',
   crypt('wxy155897', gen_salt('bf')),
