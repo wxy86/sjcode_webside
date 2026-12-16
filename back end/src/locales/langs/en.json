@@ -225,7 +225,9 @@
       "focus": "Homepage Focus"
     },
     "product": {
-      "title": "Product"
+      "title": "Product",
+      "list": "Product List",
+      "category": "Product Category"
     },
     "service": {
       "title": "Service"

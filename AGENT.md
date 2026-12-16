@@ -368,7 +368,7 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 | 新闻 | `Front end/lib/news.ts`（只取 `is_published = true`） | `back end/src/api/news.ts` | 列表按 `published_at` desc → `created_at` desc |
 | 轮播图 | `Front end/lib/banners.ts`（只取 `is_enabled = true`，字段白名单） | `back end/src/api/banners.ts` | 按 `sort_order` 排序 |
 | 产品 | `Front end/lib/products.ts`（**静态数组，10 条**） | 改代码而非改数据库 | 有 `getProduct(slug)` |
-| 产品分类 | 后台产品表单下拉 / 分类管理页 | 后台「系统管理 → 产品分类」 | 表不存在时自动降级为本机 localStorage |
+| 产品分类 | 后台产品表单下拉 / 分类管理页 | 后台「产品 → 产品分类」 | 表不存在时自动降级为本机 localStorage |
 | 帮助文档 | `Front end/lib/help.ts`（只取 `is_published = true`） | 后台「帮助」上传 PDF → 解析 → `help_documents` | 前台按产品分组、按 `sort_order` 排序；正文直接渲染 `content_html` |
 | 联系信息 | `Front end/lib/contact-settings.ts`（地址 / 咨询时间 / 邮件 / 电话，失败回退默认值） | 后台「联系管理 → 联系信息」保存 → `contact_settings` | 单行配置 `id = 'default'`，前台「联系我们」四张卡片展示 |
 | 用户/登录 | 前台 `Front end/lib/auth.ts`（RPC：登录 / 注册 / 验证码 / 找回密码）<br>后台 `back_end_api/auth.ts`（RPC：登录 / 个人信息 / 改密） | `app_users`（密码哈希）+ `email_verification_codes` | 前台会话存 localStorage（`auth_user`），后台会话令牌即用户 ID；后台用户管理走 `back_end_api/system-manage.ts`（RPC：列表 / 新增 / 编辑 / 删除 / 重置密码） |

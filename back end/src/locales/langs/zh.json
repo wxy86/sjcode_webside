@@ -225,7 +225,9 @@
       "focus": "首页焦点管理"
     },
     "product": {
-      "title": "产品"
+      "title": "产品",
+      "list": "产品列表",
+      "category": "产品分类"
     },
     "service": {
       "title": "服务"

@@ -1,6 +1,6 @@
 import { AppRouteRecord } from '@/types/router'
 
-// 产品路由（含产品列表 + 正文编辑）
+// 产品路由（产品列表 + 产品分类 + 内容编辑）
 export const productRoutes: AppRouteRecord = {
   name: 'Product',
   path: '/product',
@@ -16,10 +16,20 @@ export const productRoutes: AppRouteRecord = {
       name: 'ProductIndex',
       component: '/product/index',
       meta: {
-        title: 'menus.product.title',
+        title: 'menus.product.list',
         icon: 'ri:shopping-bag-3-line',
-        isHide: true,
         keepAlive: true
+      }
+    },
+    {
+      path: 'category',
+      name: 'ProductCategory',
+      component: '/system/product-category',
+      meta: {
+        title: 'menus.product.category',
+        icon: 'ri:price-tag-3-line',
+        keepAlive: true,
+        roles: ['R_SUPER', 'R_ADMIN']
       }
     },
     {
@@ -27,7 +37,7 @@ export const productRoutes: AppRouteRecord = {
       name: 'ProductContentEdit',
       component: '/product/content-edit',
       meta: {
-        title: '正文编辑',
+        title: '内容编辑',
         icon: 'ri:file-edit-line',
         isHide: true,
         keepAlive: false
