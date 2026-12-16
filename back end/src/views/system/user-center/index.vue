@@ -182,7 +182,7 @@
 <script setup lang="ts">
   import { useUserStore } from '@/store/modules/user'
   import { changePassword, fetchGetUserInfo, updateProfile } from '@/api/auth'
-  import defaultAvatar from '@imgs/user/avatar.webp'
+  import defaultAvatar from '@imgs/user/avatar-default.svg'
   import type { FormInstance, FormRules } from 'element-plus'
 
   defineOptions({ name: 'UserCenter' })
