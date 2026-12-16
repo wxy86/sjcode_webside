@@ -5,10 +5,11 @@
       <div class="w-112 mr-5 max-md:w-full max-md:mr-0">
         <div class="art-card-sm relative p-9 pb-6 overflow-hidden text-center">
           <img class="absolute top-0 left-0 w-full h-50 object-cover" src="@imgs/user/bg.webp" />
-          <img
-            class="relative z-10 w-20 h-20 mt-30 mx-auto object-cover border-2 border-white rounded-full bg-white"
-            :src="userInfo.avatarUrl || defaultAvatar"
-            :alt="userInfo.userName || '头像'"
+          <ArtUserAvatar
+            class="relative z-10 mt-30 mx-auto"
+            :src="userInfo.avatarUrl"
+            :name="userInfo.userName"
+            :size="80"
           />
           <h2 class="mt-5 text-xl font-normal">{{ userInfo.userName || '未设置昵称' }}</h2>
           <p class="mt-3 text-sm text-g-600">{{ userInfo.bio || '这个人很懒，什么都没有留下' }}</p>
@@ -182,7 +183,6 @@
 <script setup lang="ts">
   import { useUserStore } from '@/store/modules/user'
   import { changePassword, fetchGetUserInfo, updateProfile } from '@/api/auth'
-  import defaultAvatar from '@imgs/user/avatar-default.svg'
   import type { FormInstance, FormRules } from 'element-plus'
 
   defineOptions({ name: 'UserCenter' })
