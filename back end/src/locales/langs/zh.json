@@ -140,7 +140,7 @@
       "user": "普通用户"
     },
     "placeholder": {
-      "username": "请输入账号",
+      "username": "请输入昵称或邮箱",
       "password": "请输入密码",
       "slider": "请拖动滑块完成验证"
     },
@@ -299,7 +299,6 @@
       "socketChat": "Socket 连接",
       "permission": {
         "title": "前端权限",
-        "switchRole": "切换权限",
         "buttonAuth": "按钮权限演示",
         "pageVisibility": "超级管理员可见"
       }

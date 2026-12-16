@@ -140,7 +140,7 @@
       "user": "User"
     },
     "placeholder": {
-      "username": "Please enter your account",
+      "username": "Please enter nickname or email",
       "password": "Please enter your password",
       "slider": "Please slide to verify"
     },
@@ -299,7 +299,6 @@
       "socketChat": "Socket Connection",
       "permission": {
         "title": "Frontend Permission",
-        "switchRole": "Toggle Auth",
         "buttonAuth": "Button Authority",
         "pageVisibility": "Super Admin Visibility"
       }
