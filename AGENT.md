@@ -156,7 +156,7 @@ VITE_DROP_CONSOLE = true
 | MCP | `.vscode/mcp.json` 已配置 supabase MCP（未提交到仓库） |
 | 业务表所在 schema | `public` |
 
-> 本项目**没有使用 Supabase Auth 做登录**。`auth.users` 表是平台自带的，代码未调用。前台登录是 localStorage 演示账号（`demo / 123456`），后台登录走 Apifox Mock 接口。
+> 本项目**没有使用 Supabase Auth 做登录**。`auth.users` 表是平台自带的，代码未调用。前台与后台登录都走自建 `public.app_users` 表 + `security definer` RPC（密码为 bcrypt 哈希），不使用 Supabase Auth 与 Mock 接口。
 
 ### 4.2 业务表
 
@@ -278,7 +278,7 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 | `created_at` | timestamptz | `now()` | 创建时间 |
 | `updated_at` | timestamptz | `now()` | 更新时间 |
 
-建表 SQL：`migrations/20261216_create_app_users_and_auth.sql`（含 RPC 与预置账号：Super / Admin / User / demo，密码均为 `123456`）。
+建表 SQL：`migrations/20261216_create_app_users_and_auth.sql`（含 RPC）；演示账号清理与真实账号初始化见 `migrations/20261216_remove_demo_accounts.sql`。当前数据库中**只保留一个超级管理员账号**（`wxy155897@qq.com`），演示账号 Super / Admin / User / demo 已删除。
 
 **所有读写都通过 `security definer` RPC**，表本身对 `anon` / `authenticated` 无权限、RLS 开启：
 
