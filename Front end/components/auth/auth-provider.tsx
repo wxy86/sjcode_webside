@@ -271,7 +271,7 @@ function LoginView({
         <div>
           <input
             type="text"
-            placeholder="用户名或邮箱（演示账号: demo）"
+            placeholder="请输入昵称或邮箱"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             className="w-full h-10 px-3 rounded-md border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
@@ -280,7 +280,7 @@ function LoginView({
         <div>
           <input
             type="password"
-            placeholder="密码（演示密码: 123456）"
+            placeholder="请输入密码"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className="w-full h-10 px-3 rounded-md border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
@@ -311,18 +311,6 @@ function LoginView({
             记住密码
           </label>
         </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setUsername('demo');
-            setPassword('123456');
-            setError('');
-          }}
-          className="w-full text-center text-xs text-muted-foreground hover:text-foreground transition-colors"
-        >
-          使用演示账号一键填充（demo / 123456）
-        </button>
 
         <button
           type="submit"
