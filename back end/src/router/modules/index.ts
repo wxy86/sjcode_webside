@@ -5,6 +5,7 @@ import { serviceRoutes } from './service'
 import { helpCenterRoutes } from './help-center'
 import { contactRoutes } from './contact'
 import { systemRoutes } from './system'
+import { userCenterRoutes } from './user-center'
 
 /**
  * 导出所有模块化路由
@@ -15,5 +16,6 @@ export const routeModules: AppRouteRecord[] = [
   serviceRoutes,
   helpCenterRoutes,
   contactRoutes,
-  systemRoutes
+  systemRoutes,
+  userCenterRoutes
 ]

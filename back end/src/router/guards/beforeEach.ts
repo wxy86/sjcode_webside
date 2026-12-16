@@ -350,6 +350,18 @@ async function handleDynamicRoutes(
       return
     }
 
+    // 本地会话失效（令牌无效 / 账号被删除等）：回到登录页重新登录
+    if (error instanceof SessionExpiredError) {
+      routeInitFailed = false
+      routeInitInProgress = false
+      next({
+        name: 'Login',
+        query: { redirect: to.fullPath },
+        replace: true
+      })
+      return
+    }
+
     // 标记初始化失败，防止死循环
     routeInitFailed = true
     routeInitInProgress = false
@@ -365,14 +377,31 @@ async function handleDynamicRoutes(
 }
 
 /**
+ * 本地会话失效错误
+ */
+class SessionExpiredError extends Error {
+  constructor() {
+    super('登录状态已失效，请重新登录')
+    this.name = 'SessionExpiredError'
+  }
+}
+
+/**
  * 获取用户信息
  */
 async function fetchUserInfo(): Promise<void> {
   const userStore = useUserStore()
-  const data = await fetchGetUserInfo(userStore.accessToken)
-  userStore.setUserInfo(data)
-  // 检查并清理工作台标签页（如果是不同用户登录）
-  userStore.checkAndClearWorktabs()
+  try {
+    const data = await fetchGetUserInfo(userStore.accessToken)
+    userStore.setUserInfo(data)
+    // 检查并清理工作台标签页（如果是不同用户登录）
+    userStore.checkAndClearWorktabs()
+  } catch (error) {
+    // 令牌无效、账号不存在等情况：清理本地登录态并回到登录页
+    userStore.logOut()
+    console.warn('[RouteGuard] 获取用户信息失败，已清除登录态:', error)
+    throw new SessionExpiredError()
+  }
 }
 
 /**
