@@ -11,7 +11,7 @@ import 'nprogress/nprogress.css'
 import i18n, { $t } from '@/locales'
 
 /** 后台浏览器标签页标题后缀（仅改网页标题，品牌名称等其他展示保持不变） */
-export const BACKEND_PAGE_TITLE_NAME = '王欣宇241433007-测试网站作业'
+export const BACKEND_PAGE_TITLE_NAME = '王欣宇241433007-后端测试网站作业'
 
 /** 获取后台网页标题后缀 */
 const getSystemName = (): string => BACKEND_PAGE_TITLE_NAME
