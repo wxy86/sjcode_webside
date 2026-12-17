@@ -278,7 +278,7 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 索引：`visit_logs_visited_at_idx(visited_at desc)`、`visit_logs_ip_idx(visit_ip)`。
 统计 RPC（均按北京时间 `Asia/Shanghai` 划分自然日，`security invoker`，授予 `anon` / `authenticated` execute）：
 - `get_visit_stats()`：返回总访问量、今日 / 昨日访问、独立 IP（总 / 今日 / 昨日）、平均停留时长（总 / 今日 / 昨日），昨日为 0 时前端按 100%/0% 计算环比；
-- `get_visit_trend(p_days integer default 7)`：返回近 N 天每日访问量（无访问日期补 0）。
+- `get_visit_trend(p_days integer default 7)`：返回近 N 天每日访问量（无访问日期补 0）；后台首页趋势卡片提供「七日 / 30天 / 90天」三个 Tab 切换（对应 `p_days = 7 / 30 / 90`）。
 建表与 RPC SQL：`migrations/20261217_create_visit_logs.sql`；访客昵称字段：`migrations/20261217_add_visit_visitor_nickname.sql`。
 后台访问详情表格列：序号 / 访问IP / 访问地区 / 用户昵称 / 访问时间。
 前台上报：`Front end/lib/visits.ts`（`resolveVisitLocation` / `recordVisit` / `updateVisitStay` / `flushVisitStay`）+ `Front end/components/visit-tracker.tsx`（挂在根布局，按 `usePathname` 每次页面访问写一条记录，路由切换 / `visibilitychange` / `pagehide` 时补写停留时长）。

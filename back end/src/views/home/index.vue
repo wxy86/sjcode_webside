@@ -43,11 +43,17 @@
       <div class="art-card-header mb-4">
         <div class="title">
           <h4 class="text-lg font-medium">访问量趋势</h4>
-          <p class="text-sm text-gray-500">近 7 天访问量统计</p>
+          <p class="text-sm text-gray-500">近 {{ trendRange }} 天访问量统计</p>
         </div>
+        <ElTabs v-model="trendRange" class="trend-tabs" @tab-change="handleTrendRangeChange">
+          <ElTabPane label="七日" :name="7" />
+          <ElTabPane label="30天" :name="30" />
+          <ElTabPane label="90天" :name="90" />
+        </ElTabs>
       </div>
       <ArtLineChart
         height="360px"
+        :loading="trendLoading"
         :data="visitChartData"
         :xAxisData="chartXAxisData"
         :showAreaColor="true"
@@ -119,7 +125,13 @@
     yesterday_avg_stay_seconds: 0
   })
 
-  /** 近 7 天趋势数据 */
+  /** 趋势时间范围（7 / 30 / 90 天） */
+  const trendRange = ref<number>(7)
+
+  /** 趋势加载状态 */
+  const trendLoading = ref(false)
+
+  /** 近 N 天趋势数据 */
   const trendPoints = ref<VisitTrendPoint[]>([])
 
   /** 计算环比变化百分比（昨日为 0 时：今日有访问记 100%，否则 0%） */
@@ -271,18 +283,41 @@
     }
   }
 
-  /** 读取统计数据与近 7 天趋势 */
-  const loadOverview = async () => {
-    const [statsData, trendData] = await Promise.all([fetchVisitStats(), fetchVisitTrend(7)])
-    stats.value = statsData
-    trendPoints.value = trendData
+  /** 读取统计数据 */
+  const loadStats = async () => {
+    stats.value = await fetchVisitStats()
+  }
+
+  /** 趋势请求序号：切换时间范围时丢弃过期响应 */
+  let trendRequestSeq = 0
+
+  /** 读取当前时间范围的访问量趋势 */
+  const loadTrend = async () => {
+    const seq = ++trendRequestSeq
+    trendLoading.value = true
+    try {
+      const trendData = await fetchVisitTrend(trendRange.value)
+      if (seq !== trendRequestSeq) return
+      trendPoints.value = trendData
+    } catch (error) {
+      if (seq !== trendRequestSeq) return
+      console.error('访问趋势加载失败:', error)
+      ElMessage.error('访问趋势加载失败，请稍后重试')
+    } finally {
+      if (seq === trendRequestSeq) trendLoading.value = false
+    }
+  }
+
+  /** 切换趋势时间范围 */
+  const handleTrendRangeChange = () => {
+    void loadTrend()
   }
 
   /** 首次加载数据 */
   const loadAll = async () => {
     loading.value = true
     try {
-      await Promise.all([loadOverview(), loadLogs()])
+      await Promise.all([loadStats(), loadTrend(), loadLogs()])
     } catch (error) {
       console.error('访问数据加载失败:', error)
       ElMessage.error('访问数据加载失败，请稍后重试')
@@ -329,6 +364,23 @@
 
         p {
           margin: 4px 0 0;
+        }
+      }
+
+      .trend-tabs {
+        :deep(.el-tabs__header) {
+          margin: 0;
+        }
+
+        :deep(.el-tabs__nav-wrap::after) {
+          display: none;
+        }
+
+        :deep(.el-tabs__item) {
+          height: 32px;
+          line-height: 32px;
+          padding: 0 14px;
+          font-size: 13px;
         }
       }
     }
