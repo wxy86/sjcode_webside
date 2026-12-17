@@ -63,6 +63,25 @@ export async function resolveVisitLocation(): Promise<VisitLocation> {
   return locationPromise;
 }
 
+/** 读取当前已登录注册用户的昵称（未登录返回空字符串） */
+export function getCurrentVisitorNickname(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const stored = window.localStorage.getItem('auth_user');
+    if (!stored) return '';
+    const user = JSON.parse(stored);
+    if (!user || typeof user !== 'object' || !user.id) return '';
+    const nickname =
+      (typeof user.nickname === 'string' && user.nickname.trim()) ||
+      (typeof user.real_name === 'string' && user.real_name.trim()) ||
+      (typeof user.email === 'string' && user.email.trim()) ||
+      '';
+    return nickname.slice(0, 100);
+  } catch {
+    return '';
+  }
+}
+
 /** 记录一次页面访问，返回访问记录 id */
 export async function recordVisit(path: string): Promise<string | null> {
   try {
@@ -73,6 +92,7 @@ export async function recordVisit(path: string): Promise<string | null> {
       .insert({
         visit_ip: location.ip,
         visit_region: location.region,
+        visitor_nickname: getCurrentVisitorNickname(),
         visit_path: path || '/',
         user_agent: userAgent,
       })

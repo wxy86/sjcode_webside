@@ -101,6 +101,7 @@
     id: string
     visitIp: string
     visitRegion: string
+    visitorNickname: string
     visitPath: string
     visitTime: string
   }
@@ -220,7 +221,12 @@
     {
       prop: 'visitRegion',
       label: '访问地区',
-      minWidth: 200
+      minWidth: 180
+    },
+    {
+      prop: 'visitorNickname',
+      label: '用户昵称',
+      minWidth: 140
     },
     {
       prop: 'visitTime',
@@ -255,6 +261,7 @@
         id: row.id,
         visitIp: row.visit_ip || '未知',
         visitRegion: row.visit_region || '未知',
+        visitorNickname: row.visitor_nickname || '游客',
         visitPath: row.visit_path || '/',
         visitTime: formatDateTime(row.visited_at)
       }))

@@ -5,6 +5,7 @@ export interface VisitLogRow {
   id: string
   visit_ip: string
   visit_region: string
+  visitor_nickname: string
   visit_path: string
   user_agent: string
   stay_seconds: number
@@ -90,9 +91,12 @@ export async function fetchVisitLogs(params?: {
 
   const { data, error, count } = await supabase
     .from('visit_logs')
-    .select('id,visit_ip,visit_region,visit_path,user_agent,stay_seconds,visited_at,created_at', {
-      count: 'exact'
-    })
+    .select(
+      'id,visit_ip,visit_region,visitor_nickname,visit_path,user_agent,stay_seconds,visited_at,created_at',
+      {
+        count: 'exact'
+      }
+    )
     .order('visited_at', { ascending: false })
     .range(from, to)
   if (error) throw error
