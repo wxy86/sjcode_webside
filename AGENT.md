@@ -360,8 +360,10 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 | `news-images` | ✅ public | 新闻封面 | `back end/src/api/news.ts` → `uploadNewsImage()` |
 | `banner-images` | ✅ public | 轮播图 | `back end/src/api/banners.ts` → `uploadBannerImage()` |
 | `help-documents` | ✅ public | 帮助文档 PDF 原件 | `back_end_api/help-documents.ts` → `uploadHelpPdf()` |
+| `help-images` | ✅ public | 富文本正文图片（帮助文档 / 产品正文 / 文章正文） | `back_end_api/help-documents.ts` → `uploadHelpImage()`，`ArtWangEditor` 默认使用 |
 
-对象路径规则：`news/<timestamp>-<random>.<ext>`、`banners/<timestamp>-<random>.<ext>`、`pdf/<timestamp>-<random>.pdf`。
+对象路径规则：`news/<timestamp>-<random>.<ext>`、`banners/<timestamp>-<random>.<ext>`、`pdf/<timestamp>-<random>.pdf`、`images/<timestamp>-<random>.<ext>`。
+`help-images` 限制：单文件 ≤ 5MB，仅支持 `image/jpeg`、`image/png`、`image/webp`、`image/gif`。建桶 SQL：`migrations/20261217_create_help_images_bucket.sql`。
 每个 bucket 在 `storage.objects` 上各有 4 条策略（read/insert/update/delete），**均授予 `public` 角色** → 同样存在匿名可传可删的风险。
 
 ### 4.5 数据流对照
@@ -373,7 +375,7 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 | 产品 | `Front end/lib/products.ts`（**静态数组，10 条**） | 改代码而非改数据库 | 有 `getProduct(slug)` |
 | 产品分类 | 后台产品表单下拉 / 分类管理页 | 后台「产品 → 产品分类」 | 表不存在时自动降级为本机 localStorage |
 | 服务 | 前台 `Front end/app/services/page.tsx`（静态 4 项）；后台服务页初始数据同源 | 后台「服务」页（演示数据，改动存本机 localStorage `service-manage-list`，不影响前台静态数据） | 操作列为下拉菜单：正文编辑（功能详情）/ 编辑（名称、描述、状态）/ 删除 |
-| 帮助文档 | `Front end/lib/help.ts`（只取 `is_published = true`） | 后台「帮助」上传 PDF → 解析 → `help_documents` | 前台按产品分组、按 `sort_order` 排序；正文直接渲染 `content_html` |
+| 帮助文档 | `Front end/lib/help.ts`（只取 `is_published = true`） | 后台「帮助」上传 PDF → 解析 → `help_documents`；正文编辑插图上传 `help-images` 桶并把公开 URL 写入 `content_html` | 前台按产品分组、按 `sort_order` 排序；正文直接渲染 `content_html`，图片经 `sanitizeHtml` 保留（前台 `.help-article img` 自适应宽度） |
 | 联系信息 | `Front end/lib/contact-settings.ts`（地址 / 咨询时间 / 邮件 / 电话，失败回退默认值） | 后台「联系管理 → 联系信息」保存 → `contact_settings` | 单行配置 `id = 'default'`，前台「联系我们」四张卡片展示 |
 | 用户/登录 | 前台 `Front end/lib/auth.ts`（RPC：登录 / 注册 / 验证码 / 找回密码）<br>后台 `back_end_api/auth.ts`（RPC：登录 / 个人信息 / 改密） | `app_users`（密码哈希）+ `email_verification_codes` | 前台会话存 localStorage（`auth_user`），后台会话令牌即用户 ID；后台用户管理走 `back_end_api/system-manage.ts`（RPC：列表 / 新增 / 编辑 / 删除 / 重置密码） |
 

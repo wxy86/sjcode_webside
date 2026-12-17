@@ -45,6 +45,37 @@ export interface HelpDocumentPayload {
 
 const BUCKET = 'help-documents'
 
+/** 正文图片桶（富文本编辑器上传图片使用，公开可读） */
+const IMAGE_BUCKET = 'help-images'
+
+/** 允许上传的图片类型 */
+const IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+
+/** 图片大小上限：5MB（与桶限制保持一致） */
+const IMAGE_MAX_SIZE = 5 * 1024 * 1024
+
+/** 上传正文图片（富文本编辑器插图），返回公开访问地址 */
+export async function uploadHelpImage(file: File): Promise<string> {
+  if (!IMAGE_MIME_TYPES.includes(file.type)) {
+    throw new Error('仅支持 JPG、PNG、WebP、GIF 格式的图片')
+  }
+  if (file.size > IMAGE_MAX_SIZE) {
+    throw new Error('图片大小不能超过 5MB')
+  }
+
+  const ext = (file.name.split('.').pop() || file.type.split('/')[1] || 'png').toLowerCase()
+  const path = `images/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+  const { error } = await supabase.storage.from(IMAGE_BUCKET).upload(path, file, {
+    cacheControl: '3600',
+    upsert: false,
+    contentType: file.type
+  })
+  if (error) throw error
+
+  const { data } = supabase.storage.from(IMAGE_BUCKET).getPublicUrl(path)
+  return data.publicUrl
+}
+
 /** 列表查询字段（不包含体积较大的正文） */
 const LIST_FIELDS =
   'id,product_slug,product_name,title,summary,file_name,file_size,file_url,sort_order,is_published,created_at,updated_at'

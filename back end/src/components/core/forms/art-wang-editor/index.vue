@@ -25,6 +25,7 @@
   import EmojiText from '@/utils/ui/emojo'
   import { IDomEditor, IToolbarConfig, IEditorConfig } from '@wangeditor/editor'
   import request from '@/utils/http'
+  import { uploadHelpImage } from '@/api/help-documents'
 
   defineOptions({ name: 'ArtWangEditor' })
 
@@ -111,7 +112,7 @@
     return config
   })
 
-  // 编辑器配置
+  // 编辑器配置：默认使用 Supabase Storage 上传图片，外部传入 server 时走自有上传接口
   const editorConfig: Partial<IEditorConfig> = {
     placeholder: props.placeholder,
     MENU_CONF: {
@@ -119,49 +120,80 @@
         fieldName: mergedUploadConfig.value.fieldName,
         maxFileSize: mergedUploadConfig.value.maxFileSize,
         maxNumberOfFiles: mergedUploadConfig.value.maxNumberOfFiles,
-        allowedFileTypes: mergedUploadConfig.value.allowedFileTypes,
-        server: uploadServer.value,
-        headers: {
-          Authorization: userStore.accessToken
-        },
-        onSuccess() {
-          ElMessage.success(`图片上传成功 ${EmojiText[200]}`)
-        },
-        onError(file: File, err: any, res: any) {
-          console.error('图片上传失败:', err, res)
-          ElMessage.error(`图片上传失败 ${EmojiText[500]}`)
-        }
+        allowedFileTypes: mergedUploadConfig.value.allowedFileTypes
       }
     }
   }
 
-  // 自定义上传
-  if (props.uploadConfig?.isCustomUpload && props.uploadConfig?.server && editorConfig.MENU_CONF) {
-    editorConfig.MENU_CONF.uploadImage.customUpload = async (file: File, insertFn: InsertFnType) => {
-      try {
-        const formData = new FormData()
-        formData.append(mergedUploadConfig.value.fieldName, file)
+  if (props.uploadConfig?.server && editorConfig.MENU_CONF) {
+    // 外部上传服务器
+    editorConfig.MENU_CONF.uploadImage = {
+      ...editorConfig.MENU_CONF.uploadImage,
+      fieldName: mergedUploadConfig.value.fieldName,
+      maxFileSize: mergedUploadConfig.value.maxFileSize,
+      maxNumberOfFiles: mergedUploadConfig.value.maxNumberOfFiles,
+      allowedFileTypes: mergedUploadConfig.value.allowedFileTypes,
+      server: uploadServer.value,
+      headers: {
+        Authorization: userStore.accessToken
+      },
+      onSuccess() {
+        ElMessage.success(`图片上传成功 ${EmojiText[200]}`)
+      },
+      onError(file: File, err: any, res: any) {
+        console.error('图片上传失败:', err, res)
+        ElMessage.error(`图片上传失败 ${EmojiText[500]}`)
+      }
+    }
 
-        const response = await request.post<{ url: string; alt: string; href: string }>({
-          url: props.uploadConfig?.server,
-          data: formData,
-          headers: {
-            'Content-Type':'multipart/form-data',
-            Authorization: userStore.accessToken
+    // 自定义上传
+    if (props.uploadConfig.isCustomUpload) {
+      editorConfig.MENU_CONF.uploadImage.customUpload = async (
+        file: File,
+        insertFn: InsertFnType
+      ) => {
+        try {
+          const formData = new FormData()
+          formData.append(mergedUploadConfig.value.fieldName, file)
+
+          const response = await request.post<{ url: string; alt: string; href: string }>({
+            url: props.uploadConfig?.server,
+            data: formData,
+            headers: {
+              'Content-Type': 'multipart/form-data',
+              Authorization: userStore.accessToken
+            }
+          })
+
+          const { url, alt, href } = response
+
+          if (!url) {
+            throw new Error('上传失败，请检查服务端配置')
           }
-        })
 
-        const { url, alt, href } = response
-
-        if (!url) {
-          throw new Error('上传失败，请检查服务端配置')
+          insertFn(url, alt, href)
+          ElMessage.success(`图片上传成功 ${EmojiText[200]}`)
+        } catch (error) {
+          console.error('图片上传失败:', error)
+          ElMessage.error(`图片上传失败 ${EmojiText[500]}`)
         }
-
-        insertFn(url, alt, href)
+      }
+    }
+  } else if (editorConfig.MENU_CONF) {
+    // 默认：上传到 Supabase Storage 的 help-images 桶
+    editorConfig.MENU_CONF.uploadImage.customUpload = async (
+      file: File,
+      insertFn: InsertFnType
+    ) => {
+      try {
+        const url = await uploadHelpImage(file)
+        insertFn(url, file.name.replace(/\.[^.]+$/, ''), '')
         ElMessage.success(`图片上传成功 ${EmojiText[200]}`)
       } catch (error) {
         console.error('图片上传失败:', error)
-        ElMessage.error(`图片上传失败 ${EmojiText[500]}`)
+        const message =
+          error instanceof Error && error.message ? `：${error.message}` : ` ${EmojiText[500]}`
+        ElMessage.error(`图片上传失败${message}`)
       }
     }
   }
