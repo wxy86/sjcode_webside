@@ -465,7 +465,8 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-  }  .content-header {
+  }
+  .content-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
