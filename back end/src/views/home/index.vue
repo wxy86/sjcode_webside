@@ -17,9 +17,22 @@
               <ArtSvgIcon :icon="card.icon" />
             </div>
           </div>
-          <p class="text-xs mt-3" :class="card.trend > 0 ? 'text-success' : 'text-danger'">
-            <ArtSvgIcon :icon="card.trend > 0 ? 'ri:arrow-up-line' : 'ri:arrow-down-line'" />
-            {{ Math.abs(card.trend) }}% 较昨日
+          <p
+            class="text-xs mt-3"
+            :class="
+              card.trend > 0 ? 'text-success' : card.trend < 0 ? 'text-danger' : 'text-gray-400'
+            "
+          >
+            <ArtSvgIcon
+              :icon="
+                card.trend > 0
+                  ? 'ri:arrow-up-line'
+                  : card.trend < 0
+                    ? 'ri:arrow-down-line'
+                    : 'ri:subtract-line'
+              "
+            />
+            {{ card.trend === 0 ? '与昨日持平' : `${Math.abs(card.trend)}% 较昨日` }}
           </p>
         </div>
       </ElCol>
@@ -47,7 +60,7 @@
       <ArtTableHeader :loading="loading" @refresh="refreshData">
         <template #left>
           <ElSpace wrap>
-            <ElButton type="primary" @click="refreshData" v-ripple>
+            <ElButton type="primary" :loading="loading" @click="refreshData" v-ripple>
               <ArtSvgIcon icon="ri:refresh-line" class="mr-1" />
               刷新
             </ElButton>
@@ -71,63 +84,114 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, computed } from 'vue'
+  import { ref, computed, onMounted } from 'vue'
+  import { ElMessage } from 'element-plus'
   import type { ColumnOption } from '@/types'
+  import {
+    fetchVisitLogs,
+    fetchVisitStats,
+    fetchVisitTrend,
+    type VisitStats,
+    type VisitTrendPoint
+  } from '@/api/visits'
 
   defineOptions({ name: 'HomeConsole' })
 
-  /** 统计卡片配置 */
-  const statCards = computed(() => [
-    {
-      label: '总访问量',
-      value: '12,856',
-      icon: 'ri:eye-line',
-      trend: 15,
-      bgColor: 'rgba(59, 130, 246, 0.1)',
-      iconColor: '#3b82f6'
-    },
-    {
-      label: '今日访问',
-      value: '1,234',
-      icon: 'ri:bar-chart-line',
-      trend: 8,
-      bgColor: 'rgba(16, 185, 129, 0.1)',
-      iconColor: '#10b981'
-    },
-    {
-      label: '独立IP数',
-      value: '856',
-      icon: 'ri:global-line',
-      trend: 5,
-      bgColor: 'rgba(245, 158, 11, 0.1)',
-      iconColor: '#f59e0b'
-    },
-    {
-      label: '平均停留时长',
-      value: '3m 42s',
-      icon: 'ri:time-line',
-      trend: -3,
-      bgColor: 'rgba(239, 68, 68, 0.1)',
-      iconColor: '#ef4444'
-    }
-  ])
+  interface VisitRecord {
+    id: string
+    visitIp: string
+    visitRegion: string
+    visitPath: string
+    visitTime: string
+  }
 
-  /** 访问量折线图数据 */
-  const visitChartData = ref([820, 932, 901, 1034, 1290, 1330, 1320])
+  /** 统计原始数据 */
+  const stats = ref<VisitStats>({
+    total_visits: 0,
+    today_visits: 0,
+    yesterday_visits: 0,
+    unique_ips: 0,
+    today_unique_ips: 0,
+    yesterday_unique_ips: 0,
+    avg_stay_seconds: 0,
+    today_avg_stay_seconds: 0,
+    yesterday_avg_stay_seconds: 0
+  })
 
-  /** 折线图 X 轴标签（近 7 天） */
-  const chartXAxisData = ref([
-    '周一',
-    '周二',
-    '周三',
-    '周四',
-    '周五',
-    '周六',
-    '周日'
-  ])
+  /** 近 7 天趋势数据 */
+  const trendPoints = ref<VisitTrendPoint[]>([])
 
-  /** 访问记录模拟数据 */
-  const allVisitRecords = ref(generateVisitRecords())
+  /** 计算环比变化百分比（昨日为 0 时：今日有访问记 100%，否则 0%） */
+  const calcTrend = (current: number, previous: number) => {
+    if (!previous) return current > 0 ? 100 : 0
+    return Math.round(((current - previous) / previous) * 100)
+  }
+
+  /** 数字千分位格式化 */
+  const formatNumber = (value: number) => Number(value || 0).toLocaleString('zh-CN')
+
+  /** 停留时长格式化 */
+  const formatDuration = (seconds: number) => {
+    const total = Math.max(0, Math.round(Number(seconds) || 0))
+    if (total <= 0) return '0s'
+    const hours = Math.floor(total / 3600)
+    const minutes = Math.floor((total % 3600) / 60)
+    const restSeconds = total % 60
+    if (hours > 0) return `${hours}h ${minutes}m`
+    if (minutes > 0) return `${minutes}m ${restSeconds}s`
+    return `${restSeconds}s`
+  }
+
+  /** 统计卡片配置（来自真实访问日志统计） */
+  const statCards = computed(() => {
+    const s = stats.value
+    const visitTrend = calcTrend(s.today_visits, s.yesterday_visits)
+    const ipTrend = calcTrend(s.today_unique_ips, s.yesterday_unique_ips)
+    const stayTrend = calcTrend(s.today_avg_stay_seconds, s.yesterday_avg_stay_seconds)
+    return [
+      {
+        label: '总访问量',
+        value: formatNumber(s.total_visits),
+        icon: 'ri:eye-line',
+        trend: visitTrend,
+        bgColor: 'rgba(59, 130, 246, 0.1)',
+        iconColor: '#3b82f6'
+      },
+      {
+        label: '今日访问',
+        value: formatNumber(s.today_visits),
+        icon: 'ri:bar-chart-line',
+        trend: visitTrend,
+        bgColor: 'rgba(16, 185, 129, 0.1)',
+        iconColor: '#10b981'
+      },
+      {
+        label: '独立IP数',
+        value: formatNumber(s.unique_ips),
+        icon: 'ri:global-line',
+        trend: ipTrend,
+        bgColor: 'rgba(245, 158, 11, 0.1)',
+        iconColor: '#f59e0b'
+      },
+      {
+        label: '平均停留时长',
+        value: formatDuration(s.avg_stay_seconds),
+        icon: 'ri:time-line',
+        trend: stayTrend,
+        bgColor: 'rgba(239, 68, 68, 0.1)',
+        iconColor: '#ef4444'
+      }
+    ]
+  })
+
+  /** 访问量折线图数据（近 7 天） */
+  const visitChartData = computed(() => trendPoints.value.map((item) => item.visits))
+
+  /** 折线图 X 轴标签（MM-DD） */
+  const chartXAxisData = computed(() => trendPoints.value.map((item) => item.day.slice(5)))
+
+  /** 访问详情列表 */
+  const allVisitRecords = ref<VisitRecord[]>([])
 
   /** 表格加载状态 */
   const loading = ref(false)
@@ -136,7 +200,7 @@
   const pagination = ref({
     current: 1,
     size: 10,
-    total: allVisitRecords.value.length
+    total: 0
   })
 
   /** 表格列配置 */
@@ -166,87 +230,81 @@
     }
   ]
 
-  /** 当前页表格数据（客户端分页） */
-  const tableData = computed(() => {
-    const { current, size } = pagination.value
-    const start = (current - 1) * size
-    const end = start + size
-    return allVisitRecords.value.slice(start, end)
-  })
+  /** 当前页表格数据（服务端分页） */
+  const tableData = computed(() => allVisitRecords.value)
+
+  /** 时间格式化：YYYY-MM-DD HH:mm:ss */
+  const formatDateTime = (value: string) => {
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return value || ''
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+      date.getHours()
+    )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+  }
+
+  /** 读取访问详情列表 */
+  const loadLogs = async () => {
+    loading.value = true
+    try {
+      const page = await fetchVisitLogs({
+        current: pagination.value.current,
+        size: pagination.value.size
+      })
+      allVisitRecords.value = page.rows.map((row) => ({
+        id: row.id,
+        visitIp: row.visit_ip || '未知',
+        visitRegion: row.visit_region || '未知',
+        visitPath: row.visit_path || '/',
+        visitTime: formatDateTime(row.visited_at)
+      }))
+      pagination.value.total = page.total
+    } finally {
+      loading.value = false
+    }
+  }
+
+  /** 读取统计数据与近 7 天趋势 */
+  const loadOverview = async () => {
+    const [statsData, trendData] = await Promise.all([fetchVisitStats(), fetchVisitTrend(7)])
+    stats.value = statsData
+    trendPoints.value = trendData
+  }
+
+  /** 首次加载数据 */
+  const loadAll = async () => {
+    loading.value = true
+    try {
+      await Promise.all([loadOverview(), loadLogs()])
+    } catch (error) {
+      console.error('访问数据加载失败:', error)
+      ElMessage.error('访问数据加载失败，请稍后重试')
+    } finally {
+      loading.value = false
+    }
+  }
 
   /** 每页条数变化 */
-  const handleSizeChange = (val: number) => {
+  const handleSizeChange = async (val: number) => {
     pagination.value.size = val
     pagination.value.current = 1
+    await loadLogs()
   }
 
   /** 当前页变化 */
-  const handleCurrentChange = (val: number) => {
+  const handleCurrentChange = async (val: number) => {
     pagination.value.current = val
+    await loadLogs()
   }
 
   /** 刷新数据 */
-  const refreshData = () => {
-    loading.value = true
-    setTimeout(() => {
-      allVisitRecords.value = generateVisitRecords()
-      pagination.value.total = allVisitRecords.value.length
-      pagination.value.current = 1
-      loading.value = false
-    }, 500)
+  const refreshData = async () => {
+    await loadAll()
   }
 
-  /** 生成模拟访问记录 */
-  function generateVisitRecords() {
-    const regions = [
-      '北京市 北京市',
-      '上海市 上海市',
-      '广东省 深圳市',
-      '广东省 广州市',
-      '浙江省 杭州市',
-      '江苏省 南京市',
-      '四川省 成都市',
-      '湖北省 武汉市',
-      '陕西省 西安市',
-      '山东省 青岛市',
-      '辽宁省 大连市',
-      '福建省 厦门市'
-    ]
-    const ipPrefixes = ['192.168.', '10.0.', '172.16.', '114.114.', '8.8.', '123.125.', '220.181.']
-
-    const records: Array<{
-      id: number
-      visitIp: string
-      visitRegion: string
-      visitTime: string
-    }> = []
-
-    for (let i = 1; i <= 48; i++) {
-      const prefix = ipPrefixes[Math.floor(Math.random() * ipPrefixes.length)]
-      const ip = `${prefix}${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`
-      const region = regions[Math.floor(Math.random() * regions.length)]
-      const now = new Date()
-      const offset = Math.floor(Math.random() * 7 * 24 * 60 * 60 * 1000)
-      const visitDate = new Date(now.getTime() - offset)
-      const visitTime = visitDate.toLocaleString('zh-CN', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
-      })
-      records.push({
-        id: i,
-        visitIp: ip,
-        visitRegion: region,
-        visitTime
-      })
-    }
-
-    // 按时间倒序排列
-    return records.sort((a, b) => b.visitTime.localeCompare(a.visitTime))
-  }
+  onMounted(() => {
+    void loadAll()
+  })
 </script>
 
 <style lang="scss" scoped>

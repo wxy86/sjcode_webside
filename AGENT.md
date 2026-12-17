@@ -261,6 +261,27 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 数据访问：`back_end_api/contact-settings.ts`（`fetchContactSettings` / `saveContactSettings`）；
 前台读取：`Front end/lib/contact-settings.ts`，`Front end/app/contact/page.tsx` 四张卡片按此渲染，读不到时回退默认值。
 
+#### `public.visit_logs` — 访问日志（首页访问量统计 / 访问详情）
+
+| 列 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `id` | uuid **PK** | `gen_random_uuid()` | 主键，前台插入后返回用于更新停留时长 |
+| `visit_ip` | text | `''` | 访客 IP（前台通过 `api.vore.top` 获取，失败回退 `ipwho.is`，均失败记 `未知`） |
+| `visit_region` | text | `''` | 访客地区（省 / 市，取不到记 `未知`） |
+| `visit_path` | text | `'/'` | 访问页面路径 |
+| `user_agent` | text | `''` | 浏览器 User-Agent（截断 400 字符） |
+| `stay_seconds` | integer | `0` | 页面停留时长（秒），离开页面 / 隐藏标签页时回写 |
+| `visited_at` | timestamptz | `now()` | 访问时间 |
+| `created_at` | timestamptz | `now()` | 创建时间 |
+
+索引：`visit_logs_visited_at_idx(visited_at desc)`、`visit_logs_ip_idx(visit_ip)`。
+统计 RPC（均按北京时间 `Asia/Shanghai` 划分自然日，`security invoker`，授予 `anon` / `authenticated` execute）：
+- `get_visit_stats()`：返回总访问量、今日 / 昨日访问、独立 IP（总 / 今日 / 昨日）、平均停留时长（总 / 今日 / 昨日），昨日为 0 时前端按 100%/0% 计算环比；
+- `get_visit_trend(p_days integer default 7)`：返回近 N 天每日访问量（无访问日期补 0）。
+建表与 RPC SQL：`migrations/20261217_create_visit_logs.sql`。
+前台上报：`Front end/lib/visits.ts`（`resolveVisitLocation` / `recordVisit` / `updateVisitStay` / `flushVisitStay`）+ `Front end/components/visit-tracker.tsx`（挂在根布局，按 `usePathname` 每次页面访问写一条记录，路由切换 / `visibilitychange` / `pagehide` 时补写停留时长）。
+后台读取：`back_end_api/visits.ts`（`fetchVisitStats` / `fetchVisitTrend` / `fetchVisitLogs`），首页 `back end/src/views/home/index.vue`。
+
 #### `public.app_users` — 用户账号表（后台用户管理 / 登录 / 个人中心 / 前台账号体系）
 
 | 列 | 类型 | 默认值 | 说明 |
@@ -344,6 +365,10 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 | contact_settings | `contact_settings_admin_insert` | INSERT | `true` | public |
 | contact_settings | `contact_settings_admin_update` | UPDATE | `true` | public |
 | contact_settings | `contact_settings_admin_delete` | DELETE | `true` | public |
+| visit_logs | `visit_logs_public_read` | SELECT | `true` | public |
+| visit_logs | `visit_logs_public_insert` | INSERT | `true` | public |
+| visit_logs | `visit_logs_public_update` | UPDATE | `true` | public |
+| visit_logs | `visit_logs_admin_delete` | DELETE | `true` | public |
 | app_users | — | — | — | 表无策略、权限全部收回，只能走 `security definer` RPC（`_require_admin` 校验操作者角色） |
 | email_verification_codes | — | — | — | 表无策略、权限全部收回，只能走 `security definer` RPC |
 
@@ -377,6 +402,7 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 | 服务 | 前台 `Front end/app/services/page.tsx`（静态 4 项）；后台服务页初始数据同源 | 后台「服务」页（演示数据，改动存本机 localStorage `service-manage-list`，不影响前台静态数据） | 操作列为下拉菜单：正文编辑（功能详情）/ 编辑（名称、描述、状态）/ 删除 |
 | 帮助文档 | `Front end/lib/help.ts`（只取 `is_published = true`） | 后台「帮助」上传 PDF → 解析 → `help_documents`；正文编辑插图上传 `help-images` 桶并把公开 URL 写入 `content_html` | 前台按产品分组、按 `sort_order` 排序；正文直接渲染 `content_html`，图片经 `sanitizeHtml` 保留（前台 `.help-article img` 自适应宽度） |
 | 联系信息 | `Front end/lib/contact-settings.ts`（地址 / 咨询时间 / 邮件 / 电话，失败回退默认值） | 后台「联系管理 → 联系信息」保存 → `contact_settings` | 单行配置 `id = 'default'`，前台「联系我们」四张卡片展示 |
+| 访问统计 | 后台首页 `back end/src/views/home/index.vue` → `back_end_api/visits.ts`（RPC `get_visit_stats` / `get_visit_trend` + `visit_logs` 分页） | 前台 `Front end/components/visit-tracker.tsx` → `Front end/lib/visits.ts` 写入 / 更新 `visit_logs` | 每次前台页面访问记一条记录；停留时长在路由切换 / 页面隐藏时回写；独立 IP 不含 `未知` |
 | 用户/登录 | 前台 `Front end/lib/auth.ts`（RPC：登录 / 注册 / 验证码 / 找回密码）<br>后台 `back_end_api/auth.ts`（RPC：登录 / 个人信息 / 改密） | `app_users`（密码哈希）+ `email_verification_codes` | 前台会话存 localStorage（`auth_user`），后台会话令牌即用户 ID；后台用户管理走 `back_end_api/system-manage.ts`（RPC：列表 / 新增 / 编辑 / 删除 / 重置密码） |
 
 ### 4.6 修改数据库时的规则
