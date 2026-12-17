@@ -9,7 +9,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { fetchBrandSettings, saveBrandSettings, type BrandPayload } from '@/api/brand'
-import AppConfig from '@/config'
 
 const STORAGE_KEY = 'brand-settings-cache'
 
@@ -64,18 +63,6 @@ export const useBrandStore = defineStore('brandStore', () => {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
     } catch {
       // 忽略缓存写入失败
-    }
-    // 同步刷新浏览器标题的品牌后缀（加载/保存后立即生效）
-    refreshTitle(data.brand_name)
-  }
-
-  /** 将页面标题 “xxx - 品牌名” 的品牌后缀刷新为最新品牌名 */
-  function refreshTitle(brand: string) {
-    if (!brand || typeof document === 'undefined') return
-    const title = document.title
-    const sepIndex = title.lastIndexOf(' - ')
-    if (sepIndex > 0) {
-      document.title = `${title.slice(0, sepIndex)} - ${brand}`
     }
   }
 
