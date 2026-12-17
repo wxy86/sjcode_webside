@@ -17,8 +17,16 @@ export interface ProductCategoryPayload {
   is_enabled: boolean
 }
 
-/** 默认分类（数据表尚未创建时使用，与原有下拉保持一致） */
-export const DEFAULT_PRODUCT_CATEGORIES = ['教育产品', '建站', '管理', '服务', '其他']
+/** 默认分类（数据表尚未创建时使用，与云端分类保持一致） */
+export const DEFAULT_PRODUCT_CATEGORIES = [
+  '教学管理',
+  '学生管理',
+  '人事管理',
+  '行政办公',
+  '数据分析',
+  '后勤服务',
+  '其他'
+]
 
 const LOCAL_STORAGE_KEY = 'product-categories-local'
 

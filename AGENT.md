@@ -201,9 +201,12 @@ VITE_DROP_CONSOLE = true
 | `created_at` | timestamptz | `now()` | 创建时间 |
 | `updated_at` | timestamptz | `now()` | 更新时间 |
 
-建表 SQL：`migrations/20261212_create_product_categories.sql`。
+建表 SQL：`migrations/20261212_create_product_categories.sql`；
+分类重命名与产品归类：`migrations/20261217_rework_product_categories.sql`。
+当前分类（按 `sort_order`）：教学管理 / 学生管理 / 人事管理 / 行政办公 / 数据分析 / 后勤服务 / 其他；
+产品对应：教务系统、实验室预约管理系统、课程档案管理智能系统 → 教学管理；班牌系统、实习易、德育系统 → 学生管理；人力资源管理系统 → 人事管理；文件执行与评审管理系统 → 行政办公；院长助手 → 数据分析；报修系统 → 后勤服务；测试产品 → 其他。
 后台页面：`back end/src/views/system/product-category/index.vue`；
-数据访问：`back_end_api/product-categories.ts`（表不存在时自动降级为本机 localStorage）。
+数据访问：`back_end_api/product-categories.ts`（表不存在时自动降级为本机 localStorage，默认分类与新分类保持一致）。
 
 #### `public.help_documents` — 帮助文档（PDF 解析为 HTML）
 
@@ -369,6 +372,7 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 | 轮播图 | `Front end/lib/banners.ts`（只取 `is_enabled = true`，字段白名单） | `back end/src/api/banners.ts` | 按 `sort_order` 排序 |
 | 产品 | `Front end/lib/products.ts`（**静态数组，10 条**） | 改代码而非改数据库 | 有 `getProduct(slug)` |
 | 产品分类 | 后台产品表单下拉 / 分类管理页 | 后台「产品 → 产品分类」 | 表不存在时自动降级为本机 localStorage |
+| 服务 | 前台 `Front end/app/services/page.tsx`（静态 4 项）；后台服务页初始数据同源 | 后台「服务」页（演示数据，改动存本机 localStorage `service-manage-list`，不影响前台静态数据） | 操作列为下拉菜单：正文编辑（功能详情）/ 编辑（名称、描述、状态）/ 删除 |
 | 帮助文档 | `Front end/lib/help.ts`（只取 `is_published = true`） | 后台「帮助」上传 PDF → 解析 → `help_documents` | 前台按产品分组、按 `sort_order` 排序；正文直接渲染 `content_html` |
 | 联系信息 | `Front end/lib/contact-settings.ts`（地址 / 咨询时间 / 邮件 / 电话，失败回退默认值） | 后台「联系管理 → 联系信息」保存 → `contact_settings` | 单行配置 `id = 'default'`，前台「联系我们」四张卡片展示 |
 | 用户/登录 | 前台 `Front end/lib/auth.ts`（RPC：登录 / 注册 / 验证码 / 找回密码）<br>后台 `back_end_api/auth.ts`（RPC：登录 / 个人信息 / 改密） | `app_users`（密码哈希）+ `email_verification_codes` | 前台会话存 localStorage（`auth_user`），后台会话令牌即用户 ID；后台用户管理走 `back_end_api/system-manage.ts`（RPC：列表 / 新增 / 编辑 / 删除 / 重置密码） |
