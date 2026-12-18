@@ -35,3 +35,6 @@ yarn-error.log*
 .pnp.js
 coverage/
 .vercel
+
+# ---- Cloudflare Wrangler ±¾µØ»º´æ ----
+.wrangler/

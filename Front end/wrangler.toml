@@ -1,0 +1,13 @@
+name = "sjcode-website"
+pages_build_output_dir = "./out"
+compatibility_date = "2026-12-17"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+SUPABASE_URL = "https://akfnncntacazfdaegsig.supabase.co"
+SMTP_HOST = "smtp.163.com"
+SMTP_PORT = "465"
+SMTP_SECURE = "true"
+SMTP_USER = "17560557195@163.com"
+SMTP_FROM_NAME = "世纪源创"
+SMTP_HELO_NAME = "sjcode-website.pages.dev"
