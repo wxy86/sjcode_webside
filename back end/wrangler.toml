@@ -1,3 +1,6 @@
 name = "sjcode-admin"
 pages_build_output_dir = "./dist"
 compatibility_date = "2026-12-17"
+
+[vars]
+SUPABASE_URL = "https://akfnncntacazfdaegsig.supabase.co"

@@ -18,7 +18,7 @@
 | 构建 | `npm run build` → `out/`（静态文件） | `pnpm build` → `dist/` |
 | 模板来源 | Modern Web Agency Portfolio | [Art Design Pro](https://github.com/Daymychen/art-design-pro) MIT |
 
-> ⚠️ **命名陷阱**：`back end/` 是**后台管理前端页面**，不是服务端接口。本项目**没有自建后端服务**，数据通过 Supabase JS 客户端直连读写；`back end` 的登录接口 `/api/auth/login` 走的是 Vite 代理到 Apifox Mock。
+> ⚠️ **命名陷阱**：`back end/` 是**后台管理前端页面**，不是独立后端服务。官网公开数据由前端用 `anon` key 直连 Supabase 读取；后台管理的数据读写全部走同源 Cloudflare Pages Function 代理（`back end/functions/api/admin/*`），代理校验会话后以服务端 `service_role` 访问 Supabase，浏览器不持有服务端密钥。`back end` 的登录接口 `/api/admin/login` 也由该 Pages Function 提供。
 
 ### 运行环境
 
@@ -69,11 +69,16 @@ wb/                                ← Git 仓库根（.git 在这里）
 │   └── next.config.js             ← output: 'export'（纯静态导出）
 │
 ├── back end/                      ← 🛠 后台管理（Vue3，基于 Art Design Pro）
+│   ├── functions/                 ← Cloudflare Pages Functions（登录 / 退出 / Supabase 代理）
+│   │   ├── _lib/supabase.js       ← 会话校验、SHA-256、service headers
+│   │   └── api/admin/
+│   │       ├── login.js / logout.js
+│   │       └── supabase/[[path]].js
 │   └── src/
 │       ├── api/                   ← 数据访问层（news / banners / system-manage / auth）
 │       │   ├── news.ts            ← 新闻增删改查 + 图片上传
 │       │   ├── banners.ts         ← 轮播图增删改查 + 图片上传
-│       │   ├── auth.ts            ← 登录（走 /api/auth Mock，非 Supabase）
+│       │   ├── auth.ts            ← 登录（/api/admin/login）+ 个人资料 / 改密（代理 RPC）
 │       │   └── system-manage.ts
 │       ├── views/                 ← 页面
 │       │   ├── dashboard/         ← 工作台（analysis / console / ecommerce）
@@ -93,10 +98,12 @@ wb/                                ← Git 仓库根（.git 在这里）
 │       ├── store/modules/         ← Pinia：user / menu / setting / table / worktab
 │       ├── router/                ← 路由注册、守卫、权限校验（core/ + guards/）
 │       ├── api/ + utils/http/     ← axios 封装（拦截器、错误处理、状态码）
-│       ├── utils/supabase.ts      ← Supabase 客户端（读 VITE_SUPABASE_* 环境变量）
+│       ├── utils/supabase.ts      ← Supabase 客户端（请求改写为 /api/admin/supabase/* 代理）
 │       ├── directives/ hooks/ locales/ plugins/ types/ enums/
 │       └── assets/styles/         ← SCSS（主题、暗色、Element Plus 覆盖）
 │
+├── cloudflare-keepalive/          ← Supabase 保活 Worker（Cron 0 4 * * *）
+├── migrations/                    ← Supabase 迁移 SQL
 ├── .vscode/                       ← 编辑器配置（mcp.json 未提交）
 ├── back end/.env*                 ← 环境变量（.env 未提交）
 └── back end/.husky/               ← ⚠️ 提交钩子（当前未生效，见 6.4）
@@ -139,7 +146,7 @@ VITE_API_URL = <生产环境接口前缀>
 VITE_DROP_CONSOLE = true
 ```
 
-> 🔒 `anon` / `publishable` key 设计上就是随前端公开的，可以提交到代码里读取；但 **`VITE_LOCK_ENCRYPT_KEY` 是真密钥，绝不能进仓库**。
+> 🔒 `anon` / `publishable` key 设计上就是随前端公开的，可以提交到代码里读取；但 **`VITE_LOCK_ENCRYPT_KEY` 是真密钥，绝不能进仓库**。`SUPABASE_SERVICE_ROLE_KEY` 同样绝不能进入 `.env` / 源码 / Git，只能配置到 Cloudflare 项目 secret（`sjcode-admin`、`sjcode-website`）。
 
 ---
 
@@ -152,11 +159,13 @@ VITE_DROP_CONSOLE = true
 | 平台 | Supabase（PostgreSQL 15+） |
 | Project Ref | `akfnncntacazfdaegsig` |
 | URL | `https://akfnncntacazfdaegsig.supabase.co` |
-| 认证 | `anon` / `publishable` key（前端公开密钥，无服务端密钥参与） |
+| 认证 | 前端公开读与受限 RPC 使用 `anon` / `publishable` key；服务端（Cloudflare Pages Functions）使用仅存于 secret 的 `service_role` key |
 | MCP | `.vscode/mcp.json` 已配置 supabase MCP（未提交到仓库） |
 | 业务表所在 schema | `public` |
 
 > 本项目**没有使用 Supabase Auth 做登录**。`auth.users` 表是平台自带的，代码未调用。前台与后台登录都走自建 `public.app_users` 表 + `security definer` RPC（密码为 bcrypt 哈希），不使用 Supabase Auth 与 Mock 接口。
+>
+> 登录成功后签发 30 天有效的 256 位随机会话令牌，数据库 `public.app_sessions` 仅保存其 SHA-256 哈希。前台通过 `auth_get_profile_session` / `auth_logout_session` 使用令牌；后台通过 Pages Function `/api/admin/login` 获取令牌，并在同源代理 `/api/admin/supabase/*` 的 `x-admin-session` 请求头中携带。
 
 ### 4.2 业务表
 
@@ -288,7 +297,7 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 
 | 列 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
-| `id` | uuid **PK** | `gen_random_uuid()` | 主键（同时作为后台本地会话令牌） |
+| `id` | uuid **PK** | `gen_random_uuid()` | 主键 |
 | `nickname` | text **UNIQUE**(lower) | — | 昵称，登录可用昵称或邮箱 |
 | `real_name` | text | `''` | 真实姓名 |
 | `email` | text **UNIQUE**(lower) | — | 邮箱 |
@@ -306,26 +315,53 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 
 建表 SQL：`migrations/20261216_create_app_users_and_auth.sql`（含 RPC）；演示账号清理与真实账号初始化见 `migrations/20261216_remove_demo_accounts.sql`。当前数据库中**只保留一个超级管理员账号**（`wxy155897@qq.com`），演示账号 Super / Admin / User / demo 已删除。
 
-**所有读写都通过 `security definer` RPC**，表本身对 `anon` / `authenticated` 无权限、RLS 开启：
+**所有读写都通过 `security definer` RPC 或服务端代理**，表本身对 `anon` / `authenticated` 无权限、RLS 开启。
+
+安全迁移：`migrations/20261218_harden_rls_and_admin_sessions.sql`。加固后：
+- 前台（`anon` / `authenticated`）只可执行 `auth_login_session`、`auth_get_profile_session`、`auth_logout_session`、`auth_register`、`auth_verify_code`、`auth_reset_password`；
+- 需要登录态的操作使用随机会话令牌（`p_token`），不再接受前端传入的 `p_user_id`；
+- 旧 `auth_login` / `auth_get_profile` / `auth_logout` / `auth_update_profile` / `auth_change_password`、全部 `admin_*`、`get_visit_*` 及内部 `_*` 函数仅授予 `service_role`，只能由 Cloudflare Pages Function 代理调用；
+- 代理对 `p_user_id` / `p_operator_id` 强制覆盖为当前会话用户，普通用户仅允许访问自己的资料 / 改密 / 退出；
+- 修改 / 重置密码时触发器 `app_users_revoke_sessions_on_password_change` 自动删除该用户的全部会话。
 
 | RPC | 用途 |
 |---|---|
-| `auth_login(p_account, p_password)` | 登录（昵称或邮箱），返回脱敏用户信息并置为在线 |
+| `auth_login_session(p_account, p_password)` | 前台 / 后台登录（昵称或邮箱），校验密码并签发随机会话令牌（返回脱敏用户信息 + token + 过期时间） |
+| `auth_get_profile_session(p_token)` | 通过会话令牌读取当前用户资料（校验状态为 banned/abnormal 则拒绝） |
+| `auth_logout_session(p_token)` | 通过会话令牌退出登录（删除会话，无其他会话时置离线） |
+| `auth_login(p_account, p_password)` | 旧登录 RPC，仅 `service_role` 可执行（`auth_login_session` 内部调用） |
 | `auth_register(p_nickname, p_email, p_password, p_code)` | 注册（需注册验证码） |
-| `auth_send_verification_code(p_email, p_purpose)` | 发送验证码（`register` / `reset_password`），演示环境直接返回验证码 |
+| `auth_send_verification_code(p_email, p_purpose)` | 发送验证码（`register` / `reset_password`），仅 `service_role`（由 `/api/auth/send-verification-code` 调用） |
 | `auth_verify_code(p_email, p_purpose, p_code)` | 校验验证码（不消费），找回密码第 2 步使用 |
-| `auth_reset_password(p_email, p_code, p_password)` | 重置密码 |
-| `auth_get_profile(p_user_id)` | 读取个人资料 |
-| `auth_update_profile(...)` | 修改个人资料 |
-| `auth_change_password(p_user_id, p_old_password, p_new_password)` | 修改密码 |
-| `auth_logout(p_user_id)` | 退出登录（在线 → 离线） |
-| `admin_list_users(...)` | 后台用户列表（需 `p_operator_id`） |
-| `admin_create_user(...)` / `admin_update_user(...)` | 后台新增 / 编辑用户（需 `p_operator_id`） |
+| `auth_reset_password(p_email, p_code, p_password)` | 重置密码，成功后自动注销该用户全部会话 |
+| `auth_get_profile(p_user_id)` | 读取个人资料，仅 `service_role`（后台代理） |
+| `auth_update_profile(...)` | 修改个人资料，仅 `service_role`（后台代理覆盖 `p_user_id`） |
+| `auth_change_password(p_user_id, p_old_password, p_new_password)` | 修改密码，仅 `service_role`（成功后自动注销全部会话） |
+| `auth_logout(p_user_id)` | 旧退出 RPC，仅 `service_role` |
+| `admin_list_users(...)` | 后台用户列表（需 `p_operator_id`，代理强制覆盖为会话用户） |
+| `admin_create_user(...)` / `admin_update_user(...)` | 后台新增 / 编辑用户（需 `p_operator_id`，代理覆盖） |
 | `admin_delete_user(p_id, p_operator_id)` | 后台删除用户 |
-| `admin_reset_password(p_id, p_password, p_operator_id)` | 后台重置密码 |
+| `admin_reset_password(p_id, p_password, p_operator_id)` | 后台重置密码（自动注销被重置用户的全部会话） |
+
+前台匿名写入改为受限 RPC（`service_role`/匿名均通过安全定义函数写入）：
+- `submit_message(p_name, p_organization, p_phone, p_email, p_demand_type, p_message)`：校验后插入 `messages` 并返回 id；
+- `record_visit(p_visit_ip, p_visit_region, p_visitor_nickname, p_visit_path, p_user_agent)`：插入 `visit_logs` 并返回 id；
+- `update_visit_stay(p_id, p_seconds)`：仅按 id 更新 `stay_seconds`（限制 0–86400 秒）。
 
 后台管理类 RPC 会通过 `_require_admin(p_operator_id)` 校验操作者角色（`super` / `admin`），
 且只有 `super` 能新增、修改、删除超级管理员账号。
+
+#### `public.app_sessions` — 登录会话表
+
+| 列 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `id` | uuid **PK** | `gen_random_uuid()` | 主键 |
+| `user_id` | uuid **FK** | — | 关联 `app_users(id)`，`on delete cascade` |
+| `token_hash` | text **UNIQUE** | — | 会话令牌的 SHA-256 哈希（仅存哈希，不存明文） |
+| `expires_at` | timestamptz | — | 过期时间（登录时 `now() + 30 days`） |
+| `created_at` | timestamptz | `now()` | 创建时间 |
+
+索引：`app_sessions_user_id_idx`、`app_sessions_expires_at_idx`。RLS 开启；对 `anon` / `authenticated` 无任何表权限，仅 `service_role` 可访问，前台通过会话 RPC 间接访问。修改 / 重置密码的触发器会清理该用户全部会话。
 
 #### `public.email_verification_codes` — 邮箱验证码
 
@@ -341,44 +377,29 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 
 与 `app_users` 一样：**表不开放直接访问，只能通过上述 RPC 使用**。
 
-### 4.3 行级安全（RLS）
+### 4.3 行级安全（RLS）与权限（2026-12-18 加固后）
 
-业务表 **RLS 均已开启**，策略如下：
+业务表 **RLS 均已开启**。`anon` / `authenticated` 仅被授予以下 7 张表的 `SELECT` 权限，**没有任何业务表的 INSERT / UPDATE / DELETE 权限**；所有写操作由 `service_role`（后台 Pages Function 代理）或 `security definer` RPC 完成。
 
-| 表 | 策略名 | 操作 | 条件 | 适用角色 |
+| 表 | 保留策略 | 操作 | 条件 | 适用角色 |
 |---|---|---|---|---|
 | news | `news_public_read` | SELECT | `is_published = true` | public |
-| news | `news_admin_insert` | INSERT | `true` | public |
-| news | `news_admin_update` | UPDATE | `true` | public |
-| news | `news_admin_delete` | DELETE | `true` | public |
 | banners | `banners_public_read` | SELECT | `is_enabled = true` | public |
-| banners | `banners_admin_insert` | INSERT | `true` | public |
-| banners | `banners_admin_update` | UPDATE | `true` | public |
-| banners | `banners_admin_delete` | DELETE | `true` | public |
+| products | `products_public_read` | SELECT | `is_published = true` | public |
 | product_categories | `product_categories_public_read` | SELECT | `true` | public |
-| product_categories | `product_categories_admin_insert` | INSERT | `true` | public |
-| product_categories | `product_categories_admin_update` | UPDATE | `true` | public |
-| product_categories | `product_categories_admin_delete` | DELETE | `true` | public |
-| help_documents | `help_documents_public_read` | SELECT | `true` | public |
-| help_documents | `help_documents_admin_insert` | INSERT | `true` | public |
-| help_documents | `help_documents_admin_update` | UPDATE | `true` | public |
-| help_documents | `help_documents_admin_delete` | DELETE | `true` | public |
+| help_documents | `help_documents_public_read` | SELECT | `is_published = true` | public |
 | contact_settings | `contact_settings_public_read` | SELECT | `true` | public |
-| contact_settings | `contact_settings_admin_insert` | INSERT | `true` | public |
-| contact_settings | `contact_settings_admin_update` | UPDATE | `true` | public |
-| contact_settings | `contact_settings_admin_delete` | DELETE | `true` | public |
-| visit_logs | `visit_logs_public_read` | SELECT | `true` | public |
-| visit_logs | `visit_logs_public_insert` | INSERT | `true` | public |
-| visit_logs | `visit_logs_public_update` | UPDATE | `true` | public |
-| visit_logs | `visit_logs_admin_delete` | DELETE | `true` | public |
-| app_users | — | — | — | 表无策略、权限全部收回，只能走 `security definer` RPC（`_require_admin` 校验操作者角色） |
-| email_verification_codes | — | — | — | 表无策略、权限全部收回，只能走 `security definer` RPC |
+| brand_settings | `brand_public_select` | SELECT | `true` | public |
+| messages | — | — | 无策略、无直接表权限，只能通过 `submit_message` RPC 写入（禁止匿名读取） | — |
+| visit_logs | — | — | 无策略、无直接表权限，只能通过 `record_visit` / `update_visit_stay` RPC 写入，后台通过代理读取 | — |
+| app_users | — | — | 无策略、无直接表权限，只能通过会话 RPC 或后台代理访问 | — |
+| app_sessions | — | — | 无策略、无直接表权限，仅 `service_role` 与 security definer RPC 访问 | — |
+| email_verification_codes | — | — | 无策略、无直接表权限，只能通过 security definer RPC 或 service_role 访问 | — |
 
-> 🚨 **已知安全风险（待修复）**：`*_admin_*` 策略的条件是字面量 `true`，且角色为 `public`，意味着**任何拿到 anon key 的匿名访客都可以增删改 `news` 和 `banners`**。
-> 修复方向：给这些策略加上角色限制（例如限定为 `authenticated`），或改用 `auth.uid() IS NOT NULL` / 自定义 admin 判定函数。
-> **在修复前，不要往这两张表写入任何敏感数据，也不要把 anon key 当作访问控制手段。**
-> 用户表 `app_users` 已收紧：`anon` / `authenticated` 无表级权限、RLS 开启，密码哈希不会外泄，
-> 后台管理类 RPC 需携带管理员用户 ID 并通过 `_require_admin` 校验（但该 ID 由前端传入，仍建议后续接入 Supabase Auth 会话）。
+> 原 `*_admin_*`、`brand_public_*`、`messages_public_insert`、`visit_logs_*` 等匿名写策略已全部删除；
+> 后台写操作改由 `back end/functions/api/admin/supabase/[[path]].js` 校验会话后以 `service_role` 执行。
+> 代理拒绝 `GET` 调用 RPC（防止绕过参数覆盖），并对 RPC 参数 `p_user_id` / `p_operator_id` 强制覆盖为当前会话用户。
+> 管理员 / 普通用户的会话校验在代理层完成；普通用户仅可调用 `auth_get_profile` / `auth_update_profile` / `auth_change_password` / `auth_logout`（且参数被覆盖），其余接口返回 403。
 
 ### 4.4 存储（Storage）
 
@@ -386,12 +407,14 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 |---|---|---|---|
 | `news-images` | ✅ public | 新闻封面 | `back end/src/api/news.ts` → `uploadNewsImage()` |
 | `banner-images` | ✅ public | 轮播图 | `back end/src/api/banners.ts` → `uploadBannerImage()` |
+| `brand-images` | ✅ public | 品牌图片 | 后台品牌设置 |
+| `product-images` | ✅ public | 产品图片 | 后台产品管理 |
 | `help-documents` | ✅ public | 帮助文档 PDF 原件 | `back_end_api/help-documents.ts` → `uploadHelpPdf()` |
 | `help-images` | ✅ public | 富文本正文图片（帮助文档 / 产品正文 / 文章正文） | `back_end_api/help-documents.ts` → `uploadHelpImage()`，`ArtWangEditor` 默认使用 |
 
 对象路径规则：`news/<timestamp>-<random>.<ext>`、`banners/<timestamp>-<random>.<ext>`、`pdf/<timestamp>-<random>.pdf`、`images/<timestamp>-<random>.<ext>`。
 `help-images` 限制：单文件 ≤ 5MB，仅支持 `image/jpeg`、`image/png`、`image/webp`、`image/gif`。建桶 SQL：`migrations/20261217_create_help_images_bucket.sql`。
-每个 bucket 在 `storage.objects` 上各有 4 条策略（read/insert/update/delete），**均授予 `public` 角色** → 同样存在匿名可传可删的风险。
+加固后 `storage.objects` 仅保留每个 bucket 的公开 `SELECT` 策略（bucket 读取）；所有 `INSERT` / `UPDATE` / `DELETE` 策略已删除，并已收回 `anon` / `authenticated` 对 `storage.objects` 的写权限。后台图片 / PDF 上传、替换、删除统一走同源代理，由 `service_role` 执行。
 
 ### 4.5 数据流对照
 
@@ -404,8 +427,9 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 | 服务 | 前台 `Front end/app/services/page.tsx`（静态 4 项）；后台服务页初始数据同源 | 后台「服务」页（演示数据，改动存本机 localStorage `service-manage-list`，不影响前台静态数据） | 操作列为下拉菜单：正文编辑（功能详情）/ 编辑（名称、描述、状态）/ 删除 |
 | 帮助文档 | `Front end/lib/help.ts`（只取 `is_published = true`） | 后台「帮助」上传 PDF → 解析 → `help_documents`；正文编辑插图上传 `help-images` 桶并把公开 URL 写入 `content_html` | 前台按产品分组、按 `sort_order` 排序；正文直接渲染 `content_html`，图片经 `sanitizeHtml` 保留（前台 `.help-article img` 自适应宽度） |
 | 联系信息 | `Front end/lib/contact-settings.ts`（地址 / 咨询时间 / 邮件 / 电话，失败回退默认值） | 后台「联系管理 → 联系信息」保存 → `contact_settings` | 单行配置 `id = 'default'`，前台「联系我们」四张卡片展示 |
-| 访问统计 | 后台首页 `back end/src/views/home/index.vue` → `back_end_api/visits.ts`（RPC `get_visit_stats` / `get_visit_trend` + `visit_logs` 分页） | 前台 `Front end/components/visit-tracker.tsx` → `Front end/lib/visits.ts` 写入 / 更新 `visit_logs`（含 `visitor_nickname`） | 每次前台页面访问记一条记录；停留时长在路由切换 / 页面隐藏时回写；独立 IP 不含 `未知`；注册用户记录昵称，未登录显示「游客」 |
-| 用户/登录 | 前台 `Front end/lib/auth.ts`（RPC：登录 / 注册 / 验证码 / 找回密码）<br>后台 `back_end_api/auth.ts`（RPC：登录 / 个人信息 / 改密） | `app_users`（密码哈希）+ `email_verification_codes` | 前台会话存 localStorage（`auth_user`），后台会话令牌即用户 ID；后台用户管理走 `back_end_api/system-manage.ts`（RPC：列表 / 新增 / 编辑 / 删除 / 重置密码） |
+| 联系留言 | 后台「联系管理 → 留言」经代理读取 `messages` | 前台 `Front end/lib/messages.ts` 调用受限 RPC `submit_message`（匿名无表写权限） | 后台删除 / 更新经代理以 `service_role` 执行 |
+| 访问统计 | 后台首页 `back end/src/views/home/index.vue` → `back_end_api/visits.ts`（RPC `get_visit_stats` / `get_visit_trend` + `visit_logs` 分页，均经代理） | 前台 `Front end/components/visit-tracker.tsx` → `Front end/lib/visits.ts` 调用受限 RPC `record_visit` / `update_visit_stay` 写入 / 更新 `visit_logs`（含 `visitor_nickname`） | 每次前台页面访问记一条记录；停留时长在路由切换 / 页面隐藏时回写；独立 IP 不含 `未知`；注册用户记录昵称，未登录显示「游客」 |
+| 用户/登录 | 前台 `Front end/lib/auth.ts`（RPC：`auth_login_session` / `auth_get_profile_session` / `auth_logout_session` / 注册 / 验证码 / 找回密码）<br>后台 `back_end_api/auth.ts`（`/api/admin/login` 获取会话 + 代理 RPC：个人资料 / 改密） | `app_users`（密码哈希）+ `email_verification_codes` + `app_sessions`（令牌哈希） | 前台会话存 localStorage（`auth_user` + `auth_token`），后台会话令牌存 Pinia 持久化 store；后台用户管理走 `back_end_api/system-manage.ts`（经代理调用 `admin_*` RPC：列表 / 新增 / 编辑 / 删除 / 重置密码） |
 
 ### 4.6 修改数据库时的规则
 
@@ -425,6 +449,8 @@ PDF 解析资源：`scripts/copy-pdfjs-assets.mjs` 会在 `pnpm dev` / `pnpm bui
 - **路径别名**（仅 `back end`）：`@` → `src`、`@views`、`@api`、`@utils`、`@stores`、`@styles`。
 - **样式**：官网用 Tailwind 原子类；后台 SCSS 统一放在 `assets/styles/`，主题变量勿内联硬编码。
 - **API 层**：所有 Supabase 调用收敛在 `src/api/*.ts` / `lib/*.ts`，**组件里不允许直接 `supabase.from(...)`**。
+- **后台部署**：必须用 `npx wrangler pages deploy --project-name sjcode-admin --branch main` 上传 `dist/` 与 `back end/functions/`；本地后台登录 / 数据联调需用 `npx wrangler pages dev dist`，单纯 `pnpm dev` 的 `/api` 代理指向 Mock，不能走登录接口。
+- **密钥边界**：`SUPABASE_SERVICE_ROLE_KEY` 只存在于 Cloudflare secret（`sjcode-admin`、`sjcode-website`）或本地未提交的 `.dev.vars`，禁止写入 `.env*`、源码、日志或 Git。
 - **类型安全**：后台 `pnpm build` 会跑 `vue-tsc --noEmit`，类型错误会导致构建失败。
 - **文案**：界面文案用中文，提交信息也用中文。
 - **侧栏菜单**：一级菜单顺序由 `back end/src/router/modules/index.ts` 的 `routeModules` 决定，需与前台导航一致（首页 / 产品 / 服务 / 帮助 / 联系，公司新闻作为「首页」的子菜单挂在 `home.ts` 里，路由为 `/home/news/*`，旧地址 `/news/*` 由 `staticRoutes` 重定向）。

@@ -68,23 +68,50 @@ export function toUserInfo(user: AppUser): Api.Auth.UserInfo {
 
 /**
  * 登录（支持昵称或邮箱）
+ * 后台登录由同源 Pages Function 调用数据库签发随机会话令牌，浏览器端不直接调用登录 RPC。
  */
 export async function fetchLogin(params: Api.Auth.LoginParams): Promise<Api.Auth.LoginResponse> {
-  const user = await callAuthRpc<AppUser>('auth_login', {
-    p_account: params.userName,
-    p_password: params.password
-  })
-  if (!user?.id) throw new Error('登录失败，请稍后重试')
+  let response: Response
+  try {
+    response = await fetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        account: params.userName,
+        password: params.password
+      })
+    })
+  } catch {
+    throw new Error('登录服务暂时不可用，请稍后重试')
+  }
+
+  let data: {
+    token?: string
+    refreshToken?: string
+    expires_at?: string
+    user?: AppUser
+    message?: string
+  } | null = null
+  try {
+    data = await response.json()
+  } catch {
+    data = null
+  }
+
+  if (!response.ok || !data?.token || !data?.user?.id) {
+    throw new Error(data?.message || '登录失败，请稍后重试')
+  }
+
   return {
-    // 项目无自建后端，使用用户 ID 作为本地会话令牌，用于后续读取个人资料
-    token: user.id,
-    refreshToken: user.id,
-    user: toUserInfo(user)
+    token: data.token,
+    refreshToken: data.refreshToken || data.token,
+    user: toUserInfo(data.user)
   }
 }
 
 /**
  * 获取用户信息
+ * 代理层会忽略前端传入的 p_user_id，强制使用当前会话对应的用户。
  */
 export async function fetchGetUserInfo(userId: string): Promise<Api.Auth.UserInfo> {
   if (!userId) throw new Error('登录已失效，请重新登录')
@@ -93,11 +120,18 @@ export async function fetchGetUserInfo(userId: string): Promise<Api.Auth.UserInf
 }
 
 /**
- * 退出登录（在线状态改为离线）
+ * 退出登录（注销服务端会话并将无其他会话的账号置为离线）
  */
-export async function fetchLogout(userId: string): Promise<void> {
-  if (!userId) return
-  await callAuthRpc('auth_logout', { p_user_id: userId })
+export async function fetchLogout(token: string): Promise<void> {
+  if (!token) return
+  try {
+    await fetch('/api/admin/logout', {
+      method: 'POST',
+      headers: { 'x-admin-session': token }
+    })
+  } catch {
+    // 退出登录失败不阻塞本地清理
+  }
 }
 
 /**

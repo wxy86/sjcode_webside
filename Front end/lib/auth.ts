@@ -66,37 +66,46 @@ export function verifyResetCode(email: string, code: string) {
   });
 }
 
-/** 注册账号 */
-export function registerAccount(payload: {
+/** 注册账号（注册成功后自动建立登录会话） */
+export async function registerAccount(payload: {
   nickname: string;
   email: string;
   password: string;
   code: string;
-}) {
-  return callRpc<AuthUser>('auth_register', {
+}): Promise<{ user: AuthUser; token: string }> {
+  const user = await callRpc<AuthUser>('auth_register', {
     p_nickname: payload.nickname,
     p_email: payload.email,
     p_password: payload.password,
     p_code: payload.code,
   });
+  const session = await loginAccount(payload.email, payload.password);
+  return { user: session.user || user, token: session.token };
 }
 
-/** 登录（支持昵称或邮箱） */
-export function loginAccount(account: string, password: string) {
-  return callRpc<AuthUser>('auth_login', {
+/** 登录（支持昵称或邮箱），返回用户信息与随机会话令牌 */
+export async function loginAccount(
+  account: string,
+  password: string
+): Promise<{ user: AuthUser; token: string }> {
+  const session = await callRpc<{ user: AuthUser; token: string }>('auth_login_session', {
     p_account: account,
     p_password: password,
   });
+  if (!session?.user?.id || !session?.token) {
+    throw new Error('登录失败，请稍后重试');
+  }
+  return { user: session.user, token: session.token };
 }
 
-/** 获取用户资料 */
-export function getProfile(userId: string) {
-  return callRpc<AuthUser>('auth_get_profile', { p_user_id: userId });
+/** 通过会话令牌获取用户资料 */
+export function getProfile(token: string) {
+  return callRpc<AuthUser>('auth_get_profile_session', { p_token: token });
 }
 
-/** 退出登录 */
-export function logoutAccount(userId: string) {
-  return callRpc<{ ok: boolean }>('auth_logout', { p_user_id: userId });
+/** 通过会话令牌退出登录 */
+export function logoutAccount(token: string) {
+  return callRpc<{ ok: boolean }>('auth_logout_session', { p_token: token });
 }
 
 /** 重置密码（忘记密码） */

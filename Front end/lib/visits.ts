@@ -87,19 +87,15 @@ export async function recordVisit(path: string): Promise<string | null> {
   try {
     const location = await resolveVisitLocation();
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 400) : '';
-    const { data, error } = await supabase
-      .from('visit_logs')
-      .insert({
-        visit_ip: location.ip,
-        visit_region: location.region,
-        visitor_nickname: getCurrentVisitorNickname(),
-        visit_path: path || '/',
-        user_agent: userAgent,
-      })
-      .select('id')
-      .single();
+    const { data, error } = await supabase.rpc('record_visit', {
+      p_visit_ip: location.ip,
+      p_visit_region: location.region,
+      p_visitor_nickname: getCurrentVisitorNickname(),
+      p_visit_path: path || '/',
+      p_user_agent: userAgent,
+    });
     if (error) throw error;
-    return (data?.id as string) || null;
+    return (data as string) || null;
   } catch (error) {
     console.warn('记录访问失败:', error);
     return null;
@@ -114,10 +110,10 @@ function clampSeconds(seconds: number): number {
 /** 更新访问停留时长（路由切换 / 页面隐藏时调用） */
 export async function updateVisitStay(id: string, seconds: number): Promise<void> {
   try {
-    const { error } = await supabase
-      .from('visit_logs')
-      .update({ stay_seconds: clampSeconds(seconds) })
-      .eq('id', id);
+    const { error } = await supabase.rpc('update_visit_stay', {
+      p_id: id,
+      p_seconds: clampSeconds(seconds),
+    });
     if (error) throw error;
   } catch (error) {
     console.warn('更新访问停留时长失败:', error);
@@ -130,16 +126,15 @@ export function flushVisitStay(id: string, seconds: number): void {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return;
   try {
-    fetch(`${url}/rest/v1/visit_logs?id=eq.${encodeURIComponent(id)}`, {
-      method: 'PATCH',
+    fetch(`${url}/rest/v1/rpc/update_visit_stay`, {
+      method: 'POST',
       keepalive: true,
       headers: {
         apikey: key,
         Authorization: `Bearer ${key}`,
         'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
       },
-      body: JSON.stringify({ stay_seconds: clampSeconds(seconds) }),
+      body: JSON.stringify({ p_id: id, p_seconds: clampSeconds(seconds) }),
     }).catch(() => {});
   } catch {
     // 忽略卸载阶段的上报异常

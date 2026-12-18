@@ -48,8 +48,8 @@ function isSmtpConfigured(env) {
 
 async function callSupabaseSendCode(env, email, purpose) {
   const baseUrl = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
-  const anonKey = env.SUPABASE_ANON_KEY || '';
-  if (!baseUrl || !anonKey) {
+  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (!baseUrl || !serviceKey) {
     throw new Error('服务端未配置 Supabase 环境变量');
   }
 
@@ -58,8 +58,8 @@ async function callSupabaseSendCode(env, email, purpose) {
     response = await fetch(`${baseUrl}/rest/v1/rpc/auth_send_verification_code`, {
       method: 'POST',
       headers: {
-        apikey: anonKey,
-        Authorization: `Bearer ${anonKey}`,
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({

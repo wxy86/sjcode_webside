@@ -66,13 +66,13 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
-      const user = await registerAccount({
+      const { user, token } = await registerAccount({
         nickname: nickname.trim(),
         email: email.trim(),
         password,
         code,
       });
-      login(user);
+      login(user, token);
       router.push('/');
     } catch (err) {
       setError(err instanceof Error ? err.message : '注册失败，请稍后重试');

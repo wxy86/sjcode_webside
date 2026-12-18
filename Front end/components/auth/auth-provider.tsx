@@ -22,7 +22,7 @@ interface AuthContextValue {
   closeAuth: () => void;
   authView: AuthView;
   setAuthView: (view: AuthView) => void;
-  login: (user: AuthUser) => void;
+  login: (user: AuthUser, token: string) => void;
   logout: () => void;
 }
 
@@ -31,6 +31,7 @@ const AuthContext = React.createContext<AuthContextValue | null>(null);
 const AUTH_EVENT = 'auth:open';
 const AUTH_VIEW_EVENT = 'auth:view';
 const AUTH_STORAGE_KEY = 'auth_user';
+const AUTH_TOKEN_KEY = 'auth_token';
 
 function readStoredUser(): AuthUser | null {
   try {
@@ -52,31 +53,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authView, setAuthView] = React.useState<AuthView>('login');
   const [isModalOpen, setIsModalOpen] = React.useState(false);
 
-  const login = React.useCallback((nextUser: AuthUser) => {
+  const login = React.useCallback((nextUser: AuthUser, token: string) => {
     setUser(nextUser);
     setIsAuthenticated(true);
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextUser));
+    localStorage.setItem(AUTH_TOKEN_KEY, token);
     setIsModalOpen(false);
   }, []);
 
   const logout = React.useCallback(() => {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
     setUser((current) => {
-      if (current?.id) {
-        logoutAccount(current.id).catch(() => {});
+      if (current?.id && token) {
+        logoutAccount(token).catch(() => {});
       }
       return null;
     });
     setIsAuthenticated(false);
     localStorage.removeItem(AUTH_STORAGE_KEY);
+    localStorage.removeItem(AUTH_TOKEN_KEY);
   }, []);
 
   // Restore session from localStorage and refresh profile from Supabase
   React.useEffect(() => {
     const stored = readStoredUser();
-    if (!stored) return;
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!stored || !token) {
+      if (stored) localStorage.removeItem(AUTH_STORAGE_KEY);
+      return;
+    }
     setUser(stored);
     setIsAuthenticated(true);
-    getProfile(stored.id)
+    getProfile(token)
       .then((fresh) => {
         setUser(fresh);
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(fresh));
@@ -85,6 +93,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(null);
         setIsAuthenticated(false);
         localStorage.removeItem(AUTH_STORAGE_KEY);
+        localStorage.removeItem(AUTH_TOKEN_KEY);
       });
   }, []);
 
@@ -207,7 +216,7 @@ function LoginView({
 }: {
   slidePassed: boolean;
   setSlidePassed: (v: boolean) => void;
-  onLogin: (user: AuthUser) => void;
+  onLogin: (user: AuthUser, token: string) => void;
   onSwitchView: (view: AuthView) => void;
   onClose: () => void;
 }) {
@@ -241,7 +250,7 @@ function LoginView({
 
     setLoading(true);
     try {
-      const user = await loginAccount(username.trim(), password);
+      const { user, token } = await loginAccount(username.trim(), password);
       // 记住密码
       if (remember) {
         localStorage.setItem('auth_credentials', JSON.stringify({
@@ -252,7 +261,7 @@ function LoginView({
       } else {
         localStorage.removeItem('auth_credentials');
       }
-      onLogin(user);
+      onLogin(user, token);
     } catch (err) {
       setError(err instanceof Error ? err.message : '登录失败，请稍后重试');
       setSlidePassed(false);
