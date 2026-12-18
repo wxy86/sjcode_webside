@@ -19,7 +19,7 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [agree, setAgree] = React.useState(false);
   const [error, setError] = React.useState('');
-  const [codeHint, setCodeHint] = React.useState('');
+  const [notice, setNotice] = React.useState('');
   const [countdown, setCountdown] = React.useState(0);
   const [sending, setSending] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
@@ -37,10 +37,11 @@ export default function RegisterPage() {
       return;
     }
     setError('');
+    setNotice('');
     setSending(true);
     try {
       const result = await sendVerificationCode(email.trim(), 'register');
-      setCodeHint(result.code || '');
+      setNotice(result.message || '验证码已发送至您的邮箱，请查收（含垃圾邮件箱）');
       setCountdown(60);
     } catch (err) {
       setError(err instanceof Error ? err.message : '发送验证码失败，请稍后重试');
@@ -164,16 +165,9 @@ export default function RegisterPage() {
                 {sending ? '发送中...' : countdown > 0 ? `${countdown}s` : '获取验证码'}
               </button>
             </div>
-            {codeHint && (
-              <div className="flex items-center gap-2 rounded-md bg-primary/10 px-3 py-2 text-xs text-primary">
-                <span>演示环境验证码：<span className="font-semibold tracking-widest">{codeHint}</span></span>
-                <button
-                  type="button"
-                  onClick={() => setCode(codeHint)}
-                  className="ml-auto underline underline-offset-2"
-                >
-                  填入
-                </button>
+            {notice && (
+              <div className="rounded-md bg-primary/10 px-3 py-2 text-xs leading-relaxed text-primary">
+                {notice}
               </div>
             )}
           </div>

@@ -352,7 +352,6 @@ function ForgotView({
   const [newPassword, setNewPassword] = React.useState('');
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [error, setError] = React.useState('');
-  const [codeHint, setCodeHint] = React.useState('');
   const [success, setSuccess] = React.useState(false);
   const [countdown, setCountdown] = React.useState(0);
   const [loading, setLoading] = React.useState(false);
@@ -371,8 +370,7 @@ function ForgotView({
     setError('');
     setLoading(true);
     try {
-      const result = await sendVerificationCode(email.trim(), 'reset_password');
-      setCodeHint(result.code || '');
+      await sendVerificationCode(email.trim(), 'reset_password');
       setCountdown(60);
       return true;
     } catch (err) {
@@ -489,18 +487,9 @@ function ForgotView({
           <p className="text-sm text-muted-foreground text-center">
             验证码已发送至 <span className="text-foreground">{email}</span>
           </p>
-          {codeHint && (
-            <div className="rounded-md bg-primary/10 px-3 py-2 text-center text-xs text-primary">
-              演示环境验证码：<span className="font-semibold tracking-widest">{codeHint}</span>
-              <button
-                type="button"
-                onClick={() => setCode(codeHint)}
-                className="ml-2 underline underline-offset-2"
-              >
-                填入
-              </button>
-            </div>
-          )}
+          <p className="text-xs text-muted-foreground text-center">
+            10 分钟内有效，请查收邮箱（含垃圾邮件箱）
+          </p>
           <input
             type="text"
             placeholder="请输入 6 位验证码"

@@ -23,7 +23,6 @@ export interface AuthUser {
 
 export interface SendCodeResult {
   ok: boolean;
-  code?: string;
   expires_in?: number;
   message?: string;
 }
@@ -34,12 +33,28 @@ async function callRpc<T>(name: string, params: Record<string, unknown> = {}): P
   return data as T;
 }
 
-/** 发送邮箱验证码（注册 / 找回密码） */
-export function sendVerificationCode(email: string, purpose: VerificationPurpose) {
-  return callRpc<SendCodeResult>('auth_send_verification_code', {
-    p_email: email,
-    p_purpose: purpose,
+/** 发送邮箱验证码（注册 / 找回密码）：由服务端通过 SMTP 发信，验证码不返回前端 */
+export async function sendVerificationCode(
+  email: string,
+  purpose: VerificationPurpose
+): Promise<SendCodeResult> {
+  const response = await fetch('/api/auth/send-verification-code', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, purpose }),
   });
+
+  let data: (SendCodeResult & { message?: string }) | null = null;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+
+  if (!response.ok || !data?.ok) {
+    throw new Error(data?.message || '发送验证码失败，请稍后重试');
+  }
+  return data;
 }
 
 /** 校验找回密码验证码（不消费验证码） */

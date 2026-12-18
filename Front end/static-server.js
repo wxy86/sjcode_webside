@@ -6,6 +6,11 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { loadEnvFiles } = require('./server/env');
+
+loadEnvFiles([path.join(__dirname, '.env.local')]);
+
+const { handleAuthApi } = require('./server/auth-api');
 
 const ROOT = path.join(__dirname, 'out');
 const PORT = Number(process.argv[2] || process.env.PORT || 3000);
@@ -64,7 +69,46 @@ function resolveFile(urlPath) {
   return null;
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
+  let pathname = '/';
+  try {
+    pathname = new URL(req.url || '/', 'http://localhost').pathname;
+  } catch {
+    pathname = (req.url || '/').split('?')[0];
+  }
+
+  try {
+    if (await handleAuthApi(req, res, pathname)) return;
+  } catch (err) {
+    console.error('[api] 未处理异常:', err);
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, message: '服务器内部错误' }));
+    }
+    return;
+  }
+
+  // Next.js 静态导出的 RSC 数据文件（*.txt）只应被前端路由以 fetch 方式请求。
+  // 如果用户在地址栏/新标签页直接打开了 *.txt，重定向回对应页面，避免显示原始 RSC 文本。
+  if (req.method === 'GET' && pathname.endsWith('.txt')) {
+    const requestUrl = new URL(req.url || '/', 'http://localhost');
+    const mode = String(req.headers['sec-fetch-mode'] || '');
+    const dest = String(req.headers['sec-fetch-dest'] || '');
+    const isRscRequest =
+      Boolean(req.headers.rsc) ||
+      requestUrl.searchParams.has('_rsc') ||
+      mode === 'cors' ||
+      dest === 'empty';
+
+    if (!isRscRequest) {
+      const pagePath = pathname.slice(0, -4) || '/';
+      const targetPath = pagePath === '/index' ? '/' : pagePath;
+      res.writeHead(302, { Location: `${targetPath}${requestUrl.search || ''}`, 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
+  }
+
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' });
     res.end('Method Not Allowed');
@@ -88,10 +132,16 @@ const server = http.createServer((req, res) => {
 
   const ext = path.extname(file).toLowerCase();
   const isHtml = ext === '.html';
+  const isRscData = ext === '.txt';
   const isHashedAsset = file.includes(`${path.sep}_next${path.sep}static${path.sep}`);
   const headers = {
     'Content-Type': MIME[ext] || 'application/octet-stream',
-    'Cache-Control': isHtml ? 'no-store' : isHashedAsset ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
+    'Cache-Control':
+      isHtml || isRscData
+        ? 'no-store'
+        : isHashedAsset
+          ? 'public, max-age=31536000, immutable'
+          : 'public, max-age=3600',
   };
 
   fs.readFile(file, (err, data) => {
