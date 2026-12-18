@@ -7,7 +7,7 @@ import { Navbar } from '@/components/navbar';
 import { Footer } from '@/components/footer';
 
 export const metadata: Metadata = {
-  title: '世纪源创 – 职业教育过程管理',
+  title: '王欣宇241433007-前端测试网站作业',
   description: '北京世纪源创数字科技有限公司 - 数字化助力职业教育过程管理，提供教务管理系统、实习易、德育系统、院长助手、报修系统等职业教育数字化系列产品。',
 };
 

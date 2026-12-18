@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { cn } from "@/lib/utils"
-import { ArrowRight } from "lucide-react"
 import { motion } from "framer-motion"
 
 interface ServiceCardProps {
@@ -41,12 +40,7 @@ const ServiceCard = React.forwardRef<HTMLDivElement, ServiceCardProps>(
         )}
 
         <h3 className="relative mb-2 text-lg font-semibold text-foreground">{title}</h3>
-        <p className="relative mb-5 flex-1 text-sm leading-relaxed text-muted-foreground">{description}</p>
-        
-        <div className="relative flex items-center text-sm font-medium text-primary">
-          <span className="mr-2">了解更多</span>
-          <ArrowRight size={16} className="transition-transform duration-300 group-hover:translate-x-1" />
-        </div>
+        <p className="relative text-sm leading-relaxed text-muted-foreground">{description}</p>
       </motion.div>
     )
   }
