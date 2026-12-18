@@ -38,3 +38,6 @@ coverage/
 
 # ---- Cloudflare Wrangler 本地缓存 ----
 .wrangler/
+
+# ---- Wrangler 本地开发变量（含密钥） ----
+.dev.vars
